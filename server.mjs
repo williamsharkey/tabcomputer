@@ -2785,6 +2785,8 @@ export function createTcpRelay(config, { lookup, log = console.log, verifySignin
   // a token (POST /tcp/token?use=wisp gives one that lasts a day, because the
   // client reconnects with the URL it was given). No UDP: such a stream is
   // closed (0x48), as unkernel expects of a server without it.
+  // One WebSocket carries every stream, so a frame over the limit would end them all: room for any one packet
+  const wispWss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024, perMessageDeflate: false });
   const WISP_CREDIT = 128;
   const WISP_TOKEN_TTL_MS = 24 * 60 * 60_000;
   const W = { CONNECT: 1, DATA: 2, CONTINUE: 3, CLOSE: 4 };
@@ -2803,7 +2805,7 @@ export function createTcpRelay(config, { lookup, log = console.log, verifySignin
       log(`[wisp] refused ${ip}: bad or expired token`);
       return rejectUpgrade(socket, 401, 'Unauthorized');
     }
-    wss.handleUpgrade(req, socket, head, (ws) => onWisp(ws, ip));
+    wispWss.handleUpgrade(req, socket, head, (ws) => onWisp(ws, ip));
   }
 
   function onWisp(ws, ip) {
@@ -3007,6 +3009,7 @@ export function createTcpRelay(config, { lookup, log = console.log, verifySignin
       clearInterval(sweep);
       for (const ws of live) ws.terminate();
       wss.close();
+      wispWss.close();
     },
   };
 }

@@ -70,7 +70,7 @@ export function addLinuxCommand(name: string, handler: HostCommand): void {
 export async function linuxBlocker(): Promise<string | null> {
   if (typeof Worker === 'undefined') return 'this browser has no Web Workers';
   if (typeof (WebAssembly as { Suspending?: unknown }).Suspending !== 'function') {
-    return 'this browser lacks WebAssembly JSPI (Chrome and Edge 137 or later, Firefox 139 or later; Safari has none yet)';
+    return 'this browser lacks WebAssembly JSPI (it needs Chrome or Edge 137 or later, Firefox 153 or later, or Safari 27 or later)';
   }
   const sdk = await loadSdk();
   const support = await sdk.checkSupport();

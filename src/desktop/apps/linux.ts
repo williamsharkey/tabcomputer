@@ -114,6 +114,7 @@ export function open(ctx: AppContext, args?: Record<string, unknown>): DesktopWi
       if (closed) return;
       if (!booted) {
         term.write(DIM(`Linux is up in ${(m.bootMs / 1000).toFixed(1)} s on ${m.cpus} CPU${m.cpus === 1 ? '' : 's'}, ${m.memoryMiB} MiB.`) + '\r\n');
+        term.write(DIM('unkernel (github.com/pithings/unkernel): its licenses and source are at /licenses/unkernel/.') + '\r\n');
         for (const n of m.notes) term.write(`\x1b[33m${n}\x1b[0m\r\n`);
       }
       refit();

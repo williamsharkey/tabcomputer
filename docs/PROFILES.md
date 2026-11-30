@@ -31,6 +31,7 @@ value forgets it. `?ui=` still overrides the profile's UI mode on its own.
 | `hosts` | host patterns (`example.com`, `*.example.com`) | shiro.computer, *.shiro.computer | tabcomputer.com, *.tabcomputer.com |
 | `default` | serves hosts no profile names | | yes |
 | `ui` | `terminal` or `desktop` (src/ui-mode.ts) | terminal | desktop |
+| `linux` | a real Linux kernel beside tabcomputer's own: the Linux app, `linux`, and `claude` in a Linux window ([TABKERNEL.md](TABKERNEL.md)). Only the `tabkernel` profile (`?profile=tabkernel`, a copy of tabcomputer's with this on) has it | | |
 | `brand` | name, domain, tagline, description: tab title, desktop wordmark, About, app shell `<title>` and Open Graph tags; `null` keeps the page's own | null | tabcomputer |
 | `banner` | the terminal's startup banner: `hud` (full) or `desktop` (the desktop's compact welcome) | hud | desktop |
 | `preinstall` | installed in the background after boot (`claude-code`: the pinned npm build; `claude-native`: the pinned native release's JavaScript for plain `claude`, by byte ranges from `/claude-releases/`, `src/claude-vm/preinstall.ts`; other names are `pkg` packages, skipped when installed or when every path the package links already exists) | claude-native, ca-certificates | claude-code, ca-certificates |
@@ -61,6 +62,7 @@ and terminal UIs. It must not look at the hostname to decide behavior. It asks
 | Engine code | Reads |
 | --- | --- |
 | `src/ui-mode.ts` | `ui` |
+| `src/desktop/index.ts`, `src/commands/linux.ts` | `linux` |
 | `src/brand.ts` (desktop, About, Settings, tour) | `brand` (the default profile's when the active one has none) |
 | `src/main.ts` | `banner`, `preinstall`, `shims.python` |
 | `src/commands/claude.ts` | `shims.claude` |

@@ -19,6 +19,7 @@ import type { Kernel } from '../kernel/kernel';
 import { WindowManager, compactViewport, isDesktopShortcut, type DockGroup, type AppDescriptor, type DesktopWindow, type MenuSpec, type MenuItem, type Geometry } from './wm';
 import { registerShippedApps } from '../apps/shipped';
 import { ICONS, GLYPHS, appIcon } from './icons';
+import { activeProfile } from '../profile';
 import { TerminalView, takeParkedMain, hasParkedMain, applyTerminalTheme, useMonoFont, allTerminalViews, terminalTheme, TERMINAL_FONT } from './terminal-app';
 import { initNetwork } from './network';
 import { guestConfig, guestInfo, openGuest } from '../guest';
@@ -335,6 +336,14 @@ export function bootDesktop(deps: DesktopDeps): Desktop {
     // The privacy explainer (docs/DATA_FLOW.md): from the welcome card, the System and Help menus, Settings → Network
     { id: 'dataflow', name: 'How Your Data Flows', icon: ICONS.about, glyph: 'M2.5 8.5h5.5v7H2.5zM16 8.5h5.5v7H16zM8 12h8M13.5 9.5 16 12l-2.5 2.5', order: 92, dock: false, launch: focusOrLaunch('dataflow', lazy(() => import('./apps/dataflow'))) },
   ];
+  // Linux (tabkernel, docs/TABKERNEL.md): a terminal on a real Linux kernel beside tabcomputer's own
+  if (activeProfile().linux) {
+    apps.push({
+      id: 'linux', name: 'Linux', icon: ICONS.terminal, order: 0.5,
+      glyph: 'M12 3.5c-2.2 0-3.5 1.9-3.5 4.4 0 1.3.3 2.2-.6 3.6-1.1 1.6-2.9 3.9-2.9 6.2 0 1.1.6 1.8 1.6 1.8h10.8c1 0 1.6-.7 1.6-1.8 0-2.3-1.8-4.6-2.9-6.2-.9-1.4-.6-2.3-.6-3.6 0-2.5-1.3-4.4-3.5-4.4zM10.5 8h.01M13.5 8h.01M10.5 10.5c.8.6 2.2.6 3 0',
+      launch: lazy(() => import('./apps/linux')),
+    });
+  }
   for (const a of apps) wm.registerApp(a);
 
   // Terminal programs as apps

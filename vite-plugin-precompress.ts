@@ -4,16 +4,17 @@
  * to a browser that accepts `br` (its static files are otherwise sent as
  * they are, and nginx in front compresses HTML only).
  *
- * Only PostgreSQL's files (src/postgres/, PGlite): its wasm and data by
+ * PostgreSQL's files (src/postgres/, PGlite): its wasm and data by
  * name, and the script chunks that hold PGlite itself. They are 17.3 MB as
- * they are and 3.9 MB this way.
+ * they are and 3.9 MB this way. And tabkernel's Linux kernel
+ * (src/tabkernel/vm.ts, unkernel's unkernel.wasm, 12.7 MB).
  */
 import type { Plugin } from 'vite';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
 
-const NAMED = /^(pglite|initdb|pg_dump)-[\w-]+\.(wasm|data)$/;
+const NAMED = /^(pglite|initdb|pg_dump|unkernel)-[\w-]+\.(wasm|data)$/;
 /** A script chunk is PGlite's when it is large and has this in it */
 const PGLITE_SCRIPT = 'execProtocolRawSync';
 

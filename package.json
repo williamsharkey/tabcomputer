@@ -40,6 +40,7 @@
     "string-width": "8.3.0",
     "strip-ansi": "7.2.0",
     "three": "0.160.0",
+    "unkernel": "0.3.0-261130-3ef745b",
     "wrap-ansi": "10.0.2",
     "yaml": "2.9.1"
   },

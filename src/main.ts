@@ -575,6 +575,8 @@ async function main() {
   registerCommand(commands, guestCmd, 'src/commands/guest.ts');
   registerCommand(commands, lazyCommand('netmode', "Network mode: proxy (this site's server makes requests) or private (it cannot read them)",
     () => import('./commands/netmode').then(m => m.netmodeCmd)), 'src/commands/netmode.ts');
+  registerCommand(commands, lazyCommand('linux', 'Real Linux (Debian, arm64) on a Linux kernel in this tab: a window, or run a command there',
+    () => import('./commands/linux').then(m => m.linuxCmd)), 'src/commands/linux.ts');
   registerCommand(commands, lazyCommand('dataflow', 'How your data flows: what leaves this tab, by which path, and what the server can read',
     () => import('./commands/dataflow').then(m => m.dataflowCmd)), 'src/commands/dataflow.ts');
   registerCommand(commands, lazyCommand('doctor', 'Check this tab (deploy, browser, engine, network, sign-ins, storage) for a bug report',

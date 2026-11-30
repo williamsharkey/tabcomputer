@@ -13,6 +13,7 @@
 import { pickProfile } from '../profiles/select.mjs';
 import shiro from '../profiles/shiro/profile.json';
 import tabcomputer from '../profiles/tabcomputer/profile.json';
+import tabkernel from '../profiles/tabkernel/profile.json';
 
 export interface Brand { name: string; domain: string; tagline: string; description: string }
 
@@ -47,6 +48,8 @@ export interface Profile {
   /** Serves hosts no profile names (localhost, previews) */
   default?: boolean;
   ui: 'desktop' | 'terminal';
+  /** A real Linux kernel beside tabcomputer's own (tabkernel, docs/TABKERNEL.md): the Linux app and `linux` */
+  linux?: boolean;
   /** The product name for titles and link previews; null keeps the page's own */
   brand: Brand | null;
   /** The terminal's startup banner: the full HUD, or the desktop's compact welcome */
@@ -56,7 +59,7 @@ export interface Profile {
   shims: ProfileShims;
 }
 
-export const PROFILES: readonly Profile[] = [shiro as Profile, tabcomputer as Profile];
+export const PROFILES: readonly Profile[] = [shiro as Profile, tabcomputer as Profile, tabkernel as Profile];
 
 export const PROFILE_KEY = 'tabcomputer-profile';
 

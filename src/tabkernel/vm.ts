@@ -9,10 +9,12 @@
  *     data disk, kept in OPFS (IndexedDB where OPFS is refused) and held by
  *     one tab at a time (a Web Lock); another tab boots without it;
  *   - the network is server.mjs's /wisp, the TCP relay's policy for Wisp;
- *   - host commands and mounts (claude, the shared folder) run on this page.
+ *   - /home/user is tabcomputer's own /home/user, served over 9p (tabfs.ts),
+ *     and `claude` there runs Claude Code on this page (bridge.ts).
  * The SDK is a lazy chunk: nothing loads until the Linux app or `linux` asks.
  */
 import type { BootProgress, CreateKernelOptions, DiskSpec, HostCommand, KernelHandle, NetSpec } from 'unkernel/web';
+import type { FileSystem } from '../filesystem';
 
 /** unkernel's release: the npm package (package.json) and the GitHub release its images come from */
 export const UNKERNEL_RELEASE = 'v0.3.0-261130-3ef745b';
@@ -29,6 +31,8 @@ export interface LinuxMachine {
 
 export interface BootOptions {
   onProgress?: (line: string) => void;
+  /** tabcomputer's files: the shared home (/home/user) is mounted from them, and `claude` comes to the page */
+  fs?: FileSystem;
 }
 
 type Sdk = typeof import('unkernel/web');
@@ -166,7 +170,22 @@ async function boot(opts: BootOptions): Promise<LinuxMachine> {
       if (stage && stage !== lastStage) { lastStage = stage; say(stageText(stage)); }
     },
   } as CreateKernelOptions;
+  if (opts.fs) {
+    const { claudeHostCommand, installBridge } = await import('./bridge');
+    await installBridge(opts.fs).catch(() => {});
+    commands.set('claude', claudeHostCommand(opts.fs));
+    options.commands = Object.fromEntries(commands);
+  }
   const vm = await sdk.createKernel(options);
+  if (opts.fs) {
+    const { tabFs } = await import('./tabfs');
+    const { SHARED_HOME } = await import('./bridge');
+    try {
+      await vm.mount(SHARED_HOME, tabFs(opts.fs, SHARED_HOME));
+    } catch (e) {
+      notes.push(`The home folder is not shared with tabcomputer this time: ${(e as Error).message}`);
+    }
+  }
   // The guest's console is the kernel log; terminals are their own ptys (spawn)
   vm.onOutput?.(() => {});
   return { vm, notes, cpus, memoryMiB, bootMs: Math.round(performance.now() - t0) };

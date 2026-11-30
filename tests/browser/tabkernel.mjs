@@ -106,6 +106,68 @@ try {
   check(cols > 60, `the shell knows the window's width (${cols} columns)`, s.slice(-200));
   await shot(page, 'linux-window');
 
+  // shared home: the same files at /home/user on both sides
+  r = await sh(page, `echo from-tabcomputer > ~/shared-check.txt && linux 'cat ~/shared-check.txt; echo from-linux > ~/shared-back.txt'`);
+  check(r.out.split('\n').pop() === 'from-tabcomputer', 'a file tabcomputer wrote is in Linux', r.out);
+  r = await sh(page, 'cat ~/shared-back.txt');
+  check(r.out === 'from-linux', 'a file Linux wrote is in tabcomputer', r.out);
+  r = await sh(page, `linux 'command -v git >/dev/null || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q git >/dev/null 2>&1; command -v git'`);
+  console.log(`apt-get install git in Linux: ${secs(r.ms)}`);
+  check(/\/usr\/bin\/git$/.test(r.out), 'apt installs git in Linux (through the relay)', r.out);
+  r = await sh(page, `linux 'cd ~ && mkdir -p proj && cd proj && git init -q . && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m one && git log --oneline | wc -l'`);
+  check(r.out.split('\n').pop() === '1', `git in the shared home, in Linux (${secs(r.ms)})`, r.out);
+  r = await sh(page, 'cd ~/proj && git log --oneline | wc -l');
+  check(r.out.trim() === '1', 'the same repository in tabcomputer', r.out);
+  await sh(page, 'rm -rf ~/proj ~/shared-check.txt ~/shared-back.txt');
+
+  // Claude Code's Bash tool through the bridge: tabkernel-bash runs bash in Linux
+  r = await sh(page, `mkdir -p ~/bridge && cd ~/bridge && CLAUDE_CODE_SHELL= /usr/libexec/tabkernel/tabkernel-bash --version; /usr/libexec/tabkernel/tabkernel-bash -c 'uname -m; pwd; echo out; echo err >&2; exit 3'; echo "status=$?"`);
+  check(/GNU bash/.test(r.out) && /aarch64\n\/home\/user\/bridge\nout/.test(r.out) && /err/.test(r.out) && /status=3/.test(r.out), 'tabkernel-bash: bash in Linux, in the same folder, with its output and status', r.out);
+
+  // claude typed in a Linux window: Claude Code on the page takes the window; `!cmd` runs in Linux
+  const claudeReady = await page.evaluate(async () => {
+    const end = Date.now() + 240_000;
+    while (Date.now() < end) {
+      try { await window.__tabcomputer.fs.stat('/var/lib/tabcomputer/claude-vm.json'); return true; } catch { /* not yet */ }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return false;
+  });
+  check(claudeReady, 'the preinstalled Claude Code is ready');
+  if (claudeReady) {
+    await page.evaluate(async () => {
+      const fs = window.__tabcomputer.fs;
+      await fs.writeFile('/home/user/.claude.json', JSON.stringify({
+        hasCompletedOnboarding: true, lastOnboardingVersion: '9.9.9', numStartups: 5, hasSeenTasksHint: true, tipsHistory: {}, theme: 'dark',
+        projects: { '/home/user/bridge': { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true, allowedTools: [] } },
+      }));
+    });
+    await page.locator('.sd-linux').first().click();
+    await page.keyboard.type('cd ~/bridge && claude\n', { delay: 15 });
+    const tabScreen = () => page.evaluate(() => [...document.querySelectorAll('.sd-linux-tab .xterm-rows > div')].map((r) => r.textContent.replace(/ /g, ' ').trimEnd()).join('\n'));
+    const tc = Date.now();
+    await page.waitForFunction(() => /❯/.test([...document.querySelectorAll('.sd-linux-tab .xterm-rows > div')].map((r) => r.textContent).join('\n')), null, { timeout: 120_000 }).catch(() => {});
+    console.log(`claude in a Linux window to its prompt: ${secs(Date.now() - tc)}`);
+    let cs = await tabScreen();
+    check(/❯/.test(cs), "Claude Code's prompt in the Linux window", cs.slice(-600));
+    await shot(page, 'claude-in-linux');
+    await page.keyboard.type('!uname -m && pwd', { delay: 30 });
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /aarch64/.test([...document.querySelectorAll('.sd-linux-tab .xterm-rows > div')].map((r) => r.textContent).join('\n')), null, { timeout: 60_000 }).catch(() => {});
+    cs = await tabScreen();
+    check(/aarch64/.test(cs) && /\/home\/user\/bridge/.test(cs), "Claude Code's Bash tool runs in Linux (!uname -m: aarch64)", cs.slice(-800));
+    await shot(page, 'claude-bash-in-linux');
+    await page.keyboard.type('/exit', { delay: 30 });
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !document.querySelector('.sd-linux-tab'), null, { timeout: 30_000 }).catch(() => {});
+    check(!(await page.$('.sd-linux-tab')), 'after /exit the window is Linux again');
+    await page.keyboard.type('echo back-$((1+1))\n', { delay: 15 });
+    await page.waitForTimeout(1000);
+    s = await screen(page);
+    check(/^back-2$/m.test(s), 'the Linux shell takes keys again', s.slice(-300));
+  }
+  await sh(page, 'rm -rf ~/bridge');
+
   // disk
   const stamp = `kept-${Date.now()}`;
   r = await sh(page, `linux 'echo ${stamp} > ~/tabkernel-check.txt && sync'`);

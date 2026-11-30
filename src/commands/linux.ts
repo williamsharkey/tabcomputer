@@ -45,7 +45,7 @@ export const linuxCmd: Command = {
     const err = (s: string) => (ctx.streamStderr ? ctx.streamStderr(s) : void (ctx.stderr += s));
     let m;
     try {
-      m = await vmMod.bootLinux({ onProgress: (line) => err(`\x1b[2m${line}…\x1b[0m\n`) });
+      m = await vmMod.bootLinux({ fs: ctx.fs, onProgress: (line) => err(`\x1b[2m${line}…\x1b[0m\n`) });
     } catch (e) {
       ctx.stderr += `linux: ${(e as Error).message}\n`;
       return 1;

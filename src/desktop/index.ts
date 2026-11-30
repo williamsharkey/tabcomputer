@@ -58,6 +58,8 @@ export interface AppContext {
   fs: FileSystem;
   shell: Shell;
   kernel: Kernel;
+  /** A fresh interactive shell, as a new Terminal tab gets (the Linux app's `claude`) */
+  makeShell?: () => Shell;
   openTerminal: (opts?: { command?: string; cwd?: string; title?: string; appId?: string; env?: Record<string, string> }) => DesktopWindow | null;
   /** The dock's icon set (iconsets.ts) */
   iconSet(): IconSetId;
@@ -274,7 +276,7 @@ export function bootDesktop(deps: DesktopDeps): Desktop {
   let liveEngine: LiveIconEngine | null = null;
   const iconSetListeners = new Set<(id: IconSetId) => void>();
   const ctx: AppContext = {
-    wm, fs: deps.fs, shell: deps.shell, kernel: deps.kernel, openTerminal,
+    wm, fs: deps.fs, shell: deps.shell, kernel: deps.kernel, makeShell: deps.makeShell, openTerminal,
     iconSet: () => iconSetId,
     setIconSet: (id) => switchIconSet(id),
     onIconSet: (cb) => { iconSetListeners.add(cb); return () => { iconSetListeners.delete(cb); }; },

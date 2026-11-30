@@ -3,7 +3,9 @@
  * that runs beside tabcomputer's own (src/tabkernel/vm.ts). Each window is a
  * login shell on a pty of its own in the guest (Debian, arm64); the first
  * window boots the machine. Closing a window hangs its shell up; the machine
- * keeps running for the next one.
+ * keeps running for the next one. The home folder is tabcomputer's own, and
+ * `claude` there runs Claude Code on the page in this window
+ * (src/tabkernel/bridge.ts).
  */
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -12,6 +14,7 @@ import type { Pty } from 'unkernel/web';
 import type { AppContext } from '../index';
 import type { DesktopWindow } from '../wm';
 import { terminalTheme, TERMINAL_FONT } from '../terminal-app';
+import { ShiroTerminal } from '../../terminal';
 import { bootLinux, linuxMachine } from '../../tabkernel/vm';
 import { registerLinuxView, unregisterLinuxView, type LinuxView } from '../../tabkernel/views';
 
@@ -26,7 +29,7 @@ export function open(ctx: AppContext, args?: Record<string, unknown>): DesktopWi
   const height = Math.min(500, Math.max(200, wa.height - 120));
   const root = document.createElement('div');
   root.className = 'sd-linux';
-  root.style.cssText = 'position:absolute;inset:0;padding:6px 0 0 8px;box-sizing:border-box;background:var(--sd-term-bg, #1c1d24)';
+  root.style.cssText = `position:absolute;inset:0;padding:6px 0 0 8px;box-sizing:border-box;background:${terminalTheme(wm.theme()).background}`;
   const win = wm.createWindow({ appId: 'linux', title: 'Linux', width, height, content: { kind: 'dom', element: root } });
 
   const term = new Terminal({
@@ -40,7 +43,7 @@ export function open(ctx: AppContext, args?: Record<string, unknown>): DesktopWi
   term.open(root);
   const refit = () => { try { fit.fit(); } catch { /* not laid out yet */ } };
   requestAnimationFrame(refit);
-  const offTheme = wm.on('theme-changed', () => { term.options.theme = terminalTheme(wm.theme()); });
+  const offTheme = wm.on('theme-changed', () => { term.options.theme = terminalTheme(wm.theme()); root.style.background = terminalTheme(wm.theme()).background; });
 
   let pty: Pty | null = null;
   let closed = false;
@@ -50,6 +53,33 @@ export function open(ctx: AppContext, args?: Record<string, unknown>): DesktopWi
     win, term,
     lastInput: Date.now(),
     takeKeys(fn) { keysTo = fn; return () => { if (keysTo === fn) keysTo = null; term.focus(); }; },
+    // `claude` typed here (src/tabkernel/bridge.ts): tabcomputer's terminal over this one while it runs
+    async runTab(line, cwd, env) {
+      if (!ctx.makeShell) return 127;
+      const pane = document.createElement('div');
+      pane.className = 'sd-term-pane sd-linux-tab';
+      pane.style.cssText = `position:absolute;top:6px;left:8px;right:0;bottom:0;z-index:2;background:${terminalTheme(wm.theme()).background}`;
+      root.appendChild(pane);
+      // Linux's screen stays as it was under it, unseen
+      if (term.element) term.element.style.visibility = 'hidden';
+      const shell = ctx.makeShell();
+      shell.cwd = cwd;
+      Object.assign(shell.env, env);
+      const t = new ShiroTerminal(pane, shell);
+      shell.setTerminal(t);
+      const offFocus = win.on('focus', () => t.term.focus());
+      t.term.focus();
+      try {
+        return await t.runForeground(line);
+      } finally {
+        offFocus?.();
+        try { t.dispose(); } catch { /* gone */ }
+        pane.remove();
+        if (term.element) term.element.style.visibility = '';
+        refit();
+        term.focus();
+      }
+    },
   };
   registerLinuxView(view);
 
@@ -80,7 +110,7 @@ export function open(ctx: AppContext, args?: Record<string, unknown>): DesktopWi
     const booted = linuxMachine();
     if (!booted) term.write(DIM('Starting Linux (Debian 13 on arm64, in this tab)…') + '\r\n');
     try {
-      const m = await bootLinux({ onProgress: (line) => { if (!closed) term.write(DIM(`  ${line}`) + '\r\n'); } });
+      const m = await bootLinux({ fs: ctx.fs, onProgress: (line) => { if (!closed) term.write(DIM(`  ${line}`) + '\r\n'); } });
       if (closed) return;
       if (!booted) {
         term.write(DIM(`Linux is up in ${(m.bootMs / 1000).toFixed(1)} s on ${m.cpus} CPU${m.cpus === 1 ? '' : 's'}, ${m.memoryMiB} MiB.`) + '\r\n');

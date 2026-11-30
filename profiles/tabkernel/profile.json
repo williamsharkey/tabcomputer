@@ -1,0 +1,31 @@
+{
+  "id": "tabkernel",
+  "name": "tabcomputer",
+  "hostname": "tabcomputer",
+  "description": "tabcomputer with a real Linux kernel beside its own (unkernel): the Linux app and `linux`, Debian arm64 in Web Workers. Chosen with ?profile=tabkernel.",
+  "hosts": [],
+  "default": false,
+  "ui": "desktop",
+  "linux": true,
+  "brand": {
+    "name": "tabcomputer",
+    "domain": "tabcomputer.com",
+    "tagline": "a Unix-like computer in your browser tab",
+    "description": "A Unix-like computer that runs in a browser tab: a real shell, Debian packages, a desktop, and apps you can share as a link.",
+    "favicon": "/tabcomputer-favicon.svg",
+    "image": "/og.jpg"
+  },
+  "banner": "desktop",
+  "preinstall": [
+    "claude-native",
+    "ca-certificates"
+  ],
+  "shims": {
+    "claude": "native",
+    "claudeInstallSh": true,
+    "tabSsh": true,
+    "binCommandStat": true,
+    "debianOverlay": true,
+    "python": "cpython"
+  }
+}

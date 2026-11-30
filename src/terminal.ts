@@ -921,6 +921,21 @@ export class ShiroTerminal {
     return { stdout, stderr, exitCode };
   }
 
+  /**
+   * Run `line` in the foreground as if it were typed at the prompt, with no
+   * prompt before or after: tabkernel's `claude` in a Linux window
+   * (src/desktop/apps/linux.ts) borrows a terminal for one program. Resolves
+   * with its status.
+   */
+  async runForeground(line: string): Promise<number> {
+    this.running = true;
+    try {
+      return await this.runLine(line);
+    } finally {
+      this.running = false;
+    }
+  }
+
   /** The line the user entered that is still running (session restore offers it again), or null at the prompt. */
   foregroundLine: string | null = null;
 

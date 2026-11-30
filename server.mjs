@@ -482,7 +482,7 @@ export function guestOfRequest(req, cfg = guestConfigFor(req.headers.host)) {
 }
 
 // This server's routes that reach other hosts, or carry data between clients
-const GUEST_NETWORK_ROUTES = ['/api', '/tcp', '/git-proxy', '/offer', '/answer', '/relay', '/oauth', '/channel', '/browse/fetch'];
+const GUEST_NETWORK_ROUTES = ['/api', '/tcp', '/wisp', '/git-proxy', '/offer', '/answer', '/relay', '/oauth', '/channel', '/browse/fetch'];
 const underRoute = (pathname, route) => pathname === route || pathname.startsWith(route + '/');
 
 /** Why this server won't do `method pathname` for `guest`, or '' when it will. */
@@ -531,7 +531,7 @@ export function sameSiteFrame(req) {
 }
 
 /** First path segments the app never reads as /<user>/<repo> (src/guest.ts RESERVED_PATHS; guest.test.ts checks the two agree) */
-export const REPO_LINK_RESERVED = ['s', 'api', 'oauth', 'offer', 'answer', 'git-proxy', 'channel', 'assets', 'guest', 'browse', 'tcp', 'relay', 'debian', 'claude-releases', 'claude-vm-layout', 'apps', 'apphost'];
+export const REPO_LINK_RESERVED = ['s', 'api', 'oauth', 'offer', 'answer', 'git-proxy', 'channel', 'assets', 'guest', 'browse', 'tcp', 'wisp', 'unkernel', 'relay', 'debian', 'claude-releases', 'claude-vm-layout', 'apps', 'apphost'];
 
 /**
  * A page address below the root that the app acts on (inboundCodeLink in
@@ -1246,6 +1246,114 @@ export function createDebianMirror(cfg = debianMirrorConfig(), { fetchFn = (url,
 }
 const debianMirror = createDebianMirror();
 const handleDebianMirror = (req, res, rest) => debianMirror.handle(req, res, rest);
+
+// --- unkernel distro images (tabkernel, docs/TABKERNEL.md) ---
+// The tabkernel profile boots unkernel's Debian image, which the kernel reads
+// lazily with range requests. /unkernel/ serves it from this origin, fetched
+// from unkernel's GitHub release once and kept only if it matches the
+// release's distros.json (size and sha256):
+//   /unkernel/TAG/distros.json      the release's list (immutable)
+//   /unkernel/TAG/NAME.erofs        an image in that list, with Range (immutable)
+// Not a proxy: only release tags of unkernel's shape and the images that
+// distros.json names. TABCOMPUTER_UNKERNEL=0 turns it off; the newest
+// TABCOMPUTER_UNKERNEL_KEEP (2) releases stay in TABCOMPUTER_UNKERNEL_CACHE.
+const UNKERNEL_TAG_RE = /^v\d{1,3}\.\d{1,3}\.\d{1,4}-\d{6}-[0-9a-f]{7,12}$/;
+const UNKERNEL_FILE_RE = /^[a-z0-9-]{1,32}\.erofs$/;
+export function unkernelConfig(env = process.env) {
+  return {
+    enabled: env.TABCOMPUTER_UNKERNEL !== '0',
+    upstream: (env.TABCOMPUTER_UNKERNEL_UPSTREAM || 'https://github.com/pithings/unkernel/releases/download').replace(/\/+$/, ''),
+    cacheDir: env.TABCOMPUTER_UNKERNEL_CACHE || join(tmpdir(), 'tabcomputer-unkernel'),
+    keep: Math.max(1, Number(env.TABCOMPUTER_UNKERNEL_KEEP || 2)),
+  };
+}
+/** What /unkernel/REST asks for, or null. */
+export function unkernelRequest(rest) {
+  const [tag, file, ...more] = String(rest).split('/');
+  if (more.length || !UNKERNEL_TAG_RE.test(tag || '')) return null;
+  if (file === 'distros.json') return { tag, kind: 'list' };
+  if (UNKERNEL_FILE_RE.test(file || '')) return { tag, kind: 'image', file };
+  return null;
+}
+const UNKERNEL = unkernelConfig();
+const unkernelInflight = new Map();
+const unkernelListOk = (text) => { try { return Array.isArray(JSON.parse(text)?.distros); } catch { return false; } };
+
+/** The image on disk, downloaded and checked once: { file, size } or { status, text }. */
+async function unkernelImage(tag, name) {
+  const list = await claudeCachedText(`${UNKERNEL.upstream}/${tag}/distros.json`, join(UNKERNEL.cacheDir, tag, 'distros.json'), Infinity, unkernelListOk);
+  if (!list.ok) return { status: list.status, text: list.text };
+  const entry = JSON.parse(list.text).distros.find((d) => d.file === name);
+  if (!entry || !/^[0-9a-f]{64}$/.test(entry.sha256) || !(entry.size > 0 && entry.size <= 2 * 1024 ** 3)) return { status: 404, text: `no ${name} in ${tag}\n` };
+  const file = join(UNKERNEL.cacheDir, tag, name);
+  try { if ((await stat(file)).size === entry.size) return { file, size: entry.size }; } catch { /* not cached */ }
+  const key = `${tag}/${name}`;
+  let p = unkernelInflight.get(key);
+  if (!p) {
+    if (unkernelInflight.size >= 2) return { status: 503, text: 'busy: other images are downloading; try again later\n' };
+    p = (async () => {
+      const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}`;
+      await mkdir(join(UNKERNEL.cacheDir, tag), { recursive: true });
+      const fh = await open(tmp, 'w');
+      try {
+        const r = await upstreamFetch(`${UNKERNEL.upstream}/${tag}/${name}`, { redirect: 'follow', signal: AbortSignal.timeout(15 * 60_000) });
+        if (!r.ok || !r.body) return { status: r.status === 404 ? 404 : 502, text: `upstream: ${r.status}\n` };
+        const hash = createHash('sha256');
+        let n = 0;
+        for await (const chunk of r.body) {
+          n += chunk.length;
+          if (n > entry.size) return { status: 502, text: 'upstream: larger than distros.json says\n' };
+          hash.update(chunk);
+          await fh.write(chunk);
+        }
+        const got = hash.digest('hex');
+        if (n !== entry.size || got !== entry.sha256) return { status: 502, text: `upstream: sha256/size mismatch (${n} bytes, ${got})\n` };
+        await fh.close();
+        await rename(tmp, file);
+        console.log(`[unkernel] cached ${key} (${n} bytes)`);
+        unkernelPrune(tag).catch(() => {});
+        return { file, size: n };
+      } catch (e) {
+        return { status: 502, text: `upstream: ${e.message}\n` };
+      } finally {
+        await fh.close().catch(() => {});
+        await unlink(tmp).catch(() => {});
+      }
+    })().finally(() => unkernelInflight.delete(key));
+    unkernelInflight.set(key, p);
+  }
+  return p;
+}
+
+async function unkernelPrune(current) {
+  const dirs = [];
+  for (const name of await readdir(UNKERNEL.cacheDir)) {
+    if (!UNKERNEL_TAG_RE.test(name) || name === current) continue;
+    dirs.push({ name, mtime: (await stat(join(UNKERNEL.cacheDir, name))).mtimeMs });
+  }
+  dirs.sort((a, b) => b.mtime - a.mtime);
+  for (const d of dirs.slice(UNKERNEL.keep - 1)) await rm(join(UNKERNEL.cacheDir, d.name), { recursive: true, force: true });
+}
+
+async function handleUnkernel(req, res, rest) {
+  const q = UNKERNEL.enabled ? unkernelRequest(rest) : null;
+  if (!q || (req.method !== 'GET' && req.method !== 'HEAD')) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found\n'); }
+  if (q.kind === 'list') {
+    const list = await claudeCachedText(`${UNKERNEL.upstream}/${q.tag}/distros.json`, join(UNKERNEL.cacheDir, q.tag, 'distros.json'), Infinity, unkernelListOk);
+    if (!list.ok) { res.writeHead(list.status, { 'content-type': 'text/plain' }); return res.end(list.text); }
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=31536000, immutable' });
+    return res.end(req.method === 'HEAD' ? undefined : list.text);
+  }
+  const img = await unkernelImage(q.tag, q.file);
+  if (!img.file) { res.writeHead(img.status, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); return res.end(img.text); }
+  const range = parseByteRange(req.headers.range, img.size);
+  const headers = { 'content-type': 'application/octet-stream', 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=31536000, immutable' };
+  if (range === 'unsatisfiable') { res.writeHead(416, { ...headers, 'content-range': `bytes */${img.size}` }); return res.end(); }
+  const { start, end } = range || { start: 0, end: img.size - 1 };
+  res.writeHead(range ? 206 : 200, { ...headers, 'content-length': end - start + 1, ...(range ? { 'content-range': `bytes ${start}-${end}/${img.size}` } : {}) });
+  if (req.method === 'HEAD') return res.end();
+  pipeline(createReadStream(img.file, { start, end }), res, () => {});
+}
 
 // --- Claude Code releases (tabcomputer#40) ---
 // `claude install` fetched Anthropic's 250 MB native build from inside the
@@ -2411,8 +2519,8 @@ export function createTcpRelay(config, { lookup, log = console.log, verifySignin
 
   const verify = verifySignin || githubSigninVerifier();
   const sign = (exp, ip) => createHmac('sha256', secret).update(`shiro-tcp.${exp}.${cfg.tokenBindIp ? ip : '*'}`).digest('base64url');
-  const issueToken = (ip) => {
-    const exp = Date.now() + cfg.tokenTtlMs;
+  const issueToken = (ip, ttlMs = cfg.tokenTtlMs) => {
+    const exp = Date.now() + ttlMs;
     return { token: `${exp}.${sign(exp, ip)}`, expires: exp };
   };
   const tokenValid = (token, ip) => {
@@ -2424,6 +2532,8 @@ export function createTcpRelay(config, { lookup, log = console.log, verifySignin
   };
 
   /** POST /tcp/token from an allowed Origin → { token, expires }, bound to the caller's IP unless tokenBindIp is off. */
+  // ?use=wisp: a token for /wisp, whose client reconnects with the URL it was given
+  const ttlFor = (req) => (new URL(req.url, 'http://localhost').searchParams.get('use') === 'wisp' ? WISP_TOKEN_TTL_MS : cfg.tokenTtlMs);
   function handleToken(req, res) {
     const origin = req.headers['origin'];
     const ok = originAllowed(origin, cfg.allowedOrigins);
@@ -2441,12 +2551,12 @@ export function createTcpRelay(config, { lookup, log = console.log, verifySignin
           return res.end(JSON.stringify({ error: 'signin_required', provider: 'github' }));
         }
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers });
-        res.end(JSON.stringify(issueToken(clientIp(req))));
+        res.end(JSON.stringify(issueToken(clientIp(req), ttlFor(req))));
       });
       return;
     }
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers });
-    res.end(JSON.stringify(issueToken(clientIp(req))));
+    res.end(JSON.stringify(issueToken(clientIp(req), ttlFor(req))));
   }
 
   function handleUpgrade(req, socket, head) {
@@ -2663,8 +2773,235 @@ export function createTcpRelay(config, { lookup, log = console.log, verifySignin
     ws.on('error', () => { reason ||= 'ws error'; tcp?.destroy(); });
   }
 
+  // ── Wisp at /wisp (tabkernel, docs/TABKERNEL.md) ──
+  // The same relay for unkernel's guest network: Wisp v1
+  // (https://github.com/MercuryWorkshop/wisp-protocol) multiplexes the guest's
+  // TCP streams over one WebSocket, because unkernel's kernel worker can only
+  // take a Wisp server. Each stream goes through exactly the policy above:
+  // allowed ports, the address block lists checked after resolving and the
+  // checked literal dialed, per-IP and global connection caps, the connect
+  // rate, the per-IP byte bucket and hourly budget, the per-stream byte cap
+  // and the idle/lifetime timeouts. The WebSocket needs an allowed Origin and
+  // a token (POST /tcp/token?use=wisp gives one that lasts a day, because the
+  // client reconnects with the URL it was given). No UDP: such a stream is
+  // closed (0x48), as unkernel expects of a server without it.
+  // One WebSocket carries every stream, so a frame over the limit would end them all: room for any one packet
+  const wispWss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024, perMessageDeflate: false });
+  const WISP_CREDIT = 128;
+  const WISP_TOKEN_TTL_MS = 24 * 60 * 60_000;
+  const W = { CONNECT: 1, DATA: 2, CONTINUE: 3, CLOSE: 4 };
+  // Close reasons: 0x02 voluntary, 0x03 network error, 0x41 invalid, 0x42 unreachable,
+  // 0x43 timeout, 0x44 refused, 0x48 blocked, 0x49 throttled
+  const R = { VOLUNTARY: 0x02, NETWORK: 0x03, INVALID: 0x41, UNREACHABLE: 0x42, TIMEOUT: 0x43, REFUSED: 0x44, BLOCKED: 0x48, THROTTLED: 0x49 };
+
+  function handleWispUpgrade(req, socket, head) {
+    const url = new URL(req.url, 'http://localhost');
+    const ip = clientIp(req);
+    if (!originAllowed(req.headers['origin'], cfg.allowedOrigins)) {
+      log(`[wisp] refused ${ip}: origin ${req.headers['origin'] || '(none)'}`);
+      return rejectUpgrade(socket, 403, 'Forbidden');
+    }
+    if (!tokenValid(url.searchParams.get('t'), ip)) {
+      log(`[wisp] refused ${ip}: bad or expired token`);
+      return rejectUpgrade(socket, 401, 'Unauthorized');
+    }
+    wispWss.handleUpgrade(req, socket, head, (ws) => onWisp(ws, ip));
+  }
+
+  function onWisp(ws, ip) {
+    const sid = nextId++;
+    const st = ipState(ip);
+    const streams = new Map();
+    live.add(ws);
+    let opened = 0;
+    const packet = (type, id, payload) => {
+      const b = Buffer.allocUnsafe(5 + payload.length);
+      b[0] = type; b.writeUInt32LE(id >>> 0, 1);
+      payload.copy ? payload.copy(b, 5) : b.set(payload, 5);
+      return b;
+    };
+    const sendWs = (b) => { if (ws.readyState === 1) ws.send(b, { binary: true }); };
+    const sendContinue = (id, n) => { const p = Buffer.alloc(4); p.writeUInt32LE(n); sendWs(packet(W.CONTINUE, id, p)); };
+    // nginx closes a WebSocket that reads nothing for an hour: ping
+    const pinger = setInterval(() => { try { ws.ping(); } catch { /* closing */ } }, 45_000);
+    pinger.unref?.();
+    // Server → client has no flow control in Wisp v1: pause the sockets while the WebSocket's buffer is full
+    let wsBlocked = false;
+    const checkWs = () => {
+      if (ws.readyState !== 1) return;
+      if (ws.bufferedAmount > cfg.window) {
+        if (!wsBlocked) { wsBlocked = true; for (const s of streams.values()) s.flow(); }
+        setTimeout(checkWs, 25).unref?.();
+      } else if (wsBlocked) { wsBlocked = false; for (const s of streams.values()) s.flow(); }
+    };
+
+    function openStream(id, payload) {
+      if (streams.has(id) || payload.length < 4) return sendWs(packet(W.CLOSE, id, Buffer.from([R.INVALID])));
+      const kind = payload[0];
+      const port = payload.readUInt16LE(1);
+      const host = payload.subarray(3).toString('utf8').replace(/^\[(.*)\]$/, '$1');
+      const s = { id, tcp: null, phase: 'resolving', target: '', up: 0, down: 0, started: Date.now(), queue: [], recv: 0, writeBlocked: false, throttledUntil: 0, throttleTimer: null, idleTimer: null, lifeTimer: null, reason: '', released: false, flow: () => {} };
+      const closeStream = (reason, why) => {
+        if (s.phase === 'closed') return;
+        s.phase = 'closed';
+        s.reason ||= why || '';
+        streams.delete(id);
+        clearTimeout(s.idleTimer); clearTimeout(s.lifeTimer); clearTimeout(s.throttleTimer);
+        s.tcp?.destroy();
+        if (reason !== null) sendWs(packet(W.CLOSE, id, Buffer.from([reason])));
+        if (!s.released) { s.released = true; st.conns--; total--; }
+        if (s.target) log(`[wisp] #${sid}.${id} ${ip} closed ${s.target} up=${s.up} down=${s.down} ms=${Date.now() - s.started}${s.reason ? ` reason=${s.reason}` : ''}`);
+      };
+      s.close = closeStream;
+      if (kind !== 1) return sendWs(packet(W.CLOSE, id, Buffer.from([R.BLOCKED]))); // UDP: not carried
+      refill(st);
+      if (total >= cfg.maxConns || st.conns >= cfg.maxConnsPerIp || st.connTokens < 1) {
+        log(`[wisp] #${sid} ${ip} refused ${host}:${port}: ${st.connTokens < 1 ? 'connect rate' : `${st.conns} connections open`}`);
+        return sendWs(packet(W.CLOSE, id, Buffer.from([R.THROTTLED])));
+      }
+      st.connTokens -= 1;
+      st.conns++; total++;
+      streams.set(id, s);
+      opened++;
+      const touch = () => {
+        if (!cfg.idleTimeoutMs) return;
+        clearTimeout(s.idleTimer);
+        s.idleTimer = setTimeout(() => closeStream(R.TIMEOUT, 'idle'), cfg.idleTimeoutMs);
+        s.idleTimer.unref?.();
+      };
+      if (cfg.maxLifetimeMs) { s.lifeTimer = setTimeout(() => closeStream(R.TIMEOUT, 'lifetime'), cfg.maxLifetimeMs); s.lifeTimer.unref?.(); }
+      touch();
+      s.flow = () => {
+        if (!s.tcp || s.phase !== 'open') return;
+        const throttled = s.throttledUntil > Date.now();
+        if (wsBlocked || throttled) s.tcp.pause(); else s.tcp.resume();
+        if (throttled && !s.throttleTimer) {
+          s.throttleTimer = setTimeout(() => { s.throttleTimer = null; s.flow(); }, s.throttledUntil - Date.now());
+        }
+      };
+      s.account = (n) => {
+        refill(st);
+        st.hourBytes += n;
+        st.byteTokens -= n;
+        if (s.up + s.down > cfg.maxBytesPerConn) { closeStream(R.THROTTLED, 'byte cap'); return false; }
+        if (st.hourBytes > cfg.maxBytesPerIpPerHour) { closeStream(R.THROTTLED, 'hourly cap'); return false; }
+        if (st.byteTokens < 0) { s.throttledUntil = Date.now() + Math.ceil((-st.byteTokens / cfg.bytesPerSecPerIp) * 1000); s.flow(); }
+        touch();
+        return true;
+      };
+      s.write = (chunk) => {
+        if (!s.tcp.write(chunk)) s.writeBlocked = true;
+      };
+      start().catch(() => closeStream(R.NETWORK, 'relay error'));
+
+      async function start() {
+        const family = net.isIP(host);
+        if (!family && !HOSTNAME_RE.test(host)) return closeStream(R.INVALID, 'bad host');
+        if (!ports.has(port)) {
+          log(`[wisp] #${sid}.${id} ${ip} refused ${host}:${port}: port not allowed`);
+          return closeStream(R.BLOCKED, 'port');
+        }
+        let addrs;
+        try {
+          addrs = family ? [{ address: host, family }] : await Promise.race([
+            resolve(host),
+            new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'EAI_AGAIN' })), cfg.connectTimeoutMs).unref?.()),
+          ]);
+        } catch {
+          return closeStream(R.UNREACHABLE, 'lookup failed');
+        }
+        if (s.phase === 'closed') return;
+        const usable = addrs.filter((a) => !isBlockedAddress(a.address, { allow, deny }));
+        if (!usable.length) {
+          log(`[wisp] #${sid}.${id} ${ip} refused ${host}:${port}: ${addrs.length ? 'blocked address' : 'no address'}`);
+          return closeStream(addrs.length ? R.BLOCKED : R.UNREACHABLE, addrs.length ? 'blocked' : 'no address');
+        }
+        const { address } = usable[0];
+        s.target = `${host === address ? '' : host + '→'}${address}:${port}`;
+        log(`[wisp] #${sid}.${id} ${ip} connect ${s.target}`);
+        s.phase = 'connecting';
+        const ready = () => {
+          s.phase = 'open';
+          for (const chunk of s.queue.splice(0)) s.write(chunk);
+          s.flow();
+        };
+        const forward = (chunk) => {
+          s.down += chunk.length;
+          if (!s.account(chunk.length)) return;
+          sendWs(packet(W.DATA, id, chunk));
+          if (ws.bufferedAmount > cfg.window) checkWs();
+        };
+        let tcp;
+        if (cfg.upstreamProxy) {
+          const proxy = new URL(cfg.upstreamProxy);
+          tcp = s.tcp = net.connect({ host: proxy.hostname, port: Number(proxy.port) || 80, timeout: cfg.connectTimeoutMs });
+          tcp.once('connect', () => tcp.write(`CONNECT ${net.isIP(host) === 6 ? `[${host}]` : host}:${port} HTTP/1.1\r\nHost: ${host}:${port}\r\n\r\n`));
+          let headBuf = Buffer.alloc(0);
+          const onHead = (chunk) => {
+            headBuf = Buffer.concat([headBuf, chunk]);
+            const end = headBuf.indexOf('\r\n\r\n');
+            if (end < 0) { if (headBuf.length > 16384) closeStream(R.NETWORK, 'proxy reply too long'); return; }
+            tcp.off('data', onHead);
+            const status = Number(/^HTTP\/1\.[01] (\d{3})/.exec(headBuf.subarray(0, end).toString('latin1'))?.[1]);
+            if (status !== 200) return closeStream(status === 403 || status === 407 ? R.BLOCKED : R.REFUSED, `proxy ${status || '?'}`);
+            tcp.setTimeout(0);
+            tcp.on('data', forward);
+            ready();
+            if (headBuf.length > end + 4) forward(headBuf.subarray(end + 4));
+          };
+          tcp.on('data', onHead);
+        } else {
+          tcp = s.tcp = net.connect({ host: address, port, timeout: cfg.connectTimeoutMs });
+          tcp.once('connect', () => {
+            tcp.setTimeout(0);
+            if (isBlockedAddress(tcp.remoteAddress, { allow, deny })) return closeStream(R.BLOCKED, 'blocked');
+            tcp.on('data', forward);
+            ready();
+          });
+        }
+        tcp.setNoDelay(true);
+        tcp.once('timeout', () => { if (s.phase === 'connecting') closeStream(R.TIMEOUT, 'connect timeout'); });
+        tcp.on('drain', () => {
+          s.writeBlocked = false;
+          if (s.recv) { s.recv = 0; sendContinue(id, WISP_CREDIT); }
+        });
+        tcp.on('error', (err) => { s.reason ||= err.code || 'error'; });
+        tcp.on('close', () => closeStream(s.phase === 'connecting' ? (s.reason === 'ECONNREFUSED' ? R.REFUSED : R.UNREACHABLE) : R.VOLUNTARY));
+      }
+    }
+
+    function streamData(id, payload) {
+      const s = streams.get(id);
+      if (!s) return;
+      s.up += payload.length;
+      if (!s.account(payload.length)) return;
+      if (s.phase === 'open') s.write(payload); else s.queue.push(Buffer.from(payload));
+      // Credit back: every half window, once the socket has taken what came
+      if (++s.recv >= WISP_CREDIT / 2 && !s.writeBlocked && s.phase === 'open') { s.recv = 0; sendContinue(id, WISP_CREDIT); }
+    }
+
+    ws.on('message', (data, isBinary) => {
+      if (!isBinary || data.length < 5) { ws.close(1002, 'not wisp'); return; }
+      const type = data[0];
+      const id = data.readUInt32LE(1);
+      const payload = data.subarray(5);
+      if (type === W.CONNECT) openStream(id, payload);
+      else if (type === W.DATA) streamData(id, payload);
+      else if (type === W.CLOSE) streams.get(id)?.close(null, 'client');
+    });
+    ws.on('close', () => {
+      clearInterval(pinger);
+      live.delete(ws);
+      for (const s of [...streams.values()]) s.close(null, 'wisp closed');
+      log(`[wisp] #${sid} ${ip} session closed (${opened} streams)`);
+    });
+    ws.on('error', () => {});
+    sendContinue(0, WISP_CREDIT);
+  }
+
   return {
     handleUpgrade,
+    handleWispUpgrade,
     handleToken,
     issueToken,
     stats: () => ({ connections: total, ips: perIp.size }),
@@ -2672,6 +3009,7 @@ export function createTcpRelay(config, { lookup, log = console.log, verifySignin
       clearInterval(sweep);
       for (const ws of live) ws.terminate();
       wss.close();
+      wispWss.close();
     },
   };
 }
@@ -3099,6 +3437,9 @@ const server = createServer(async (req, res) => {
   if (pathname.startsWith('/api/')) {
     return handleProxy(req, res, pathname.slice(5));
   }
+  if (pathname.startsWith('/unkernel/')) {
+    return handleUnkernel(req, res, pathname.slice('/unkernel/'.length));
+  }
   if (pathname.startsWith('/claude-releases/')) {
     return handleClaudeReleases(req, res, pathname.slice('/claude-releases/'.length));
   }
@@ -3175,6 +3516,7 @@ server.on('upgrade', (req, socket, head) => {
     return wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   }
   if (pathname === '/tcp' && tcpRelay) return tcpRelay.handleUpgrade(req, socket, head);
+  if (pathname === '/wisp' && tcpRelay) return tcpRelay.handleWispUpgrade(req, socket, head);
   if (pathname === WS_PROXY_PATH) return wsProxy.handleUpgrade(req, socket, head);
   rejectUpgrade(socket, 404, 'Not found');
 });

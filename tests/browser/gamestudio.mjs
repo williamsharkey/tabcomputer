@@ -31,8 +31,23 @@ const sh = (cmd) => page.evaluate(async (cmd) => {
 const studio = (fn) => page.evaluate(fn);
 
 try {
-  await page.goto(base);
+  // tabcomputer.com's profile (gamestudio): the studio opens by itself, maximized, with no welcome card
+  await page.goto(new URL('/?profile=gamestudio', base).toString());
   await page.waitForFunction(() => window.__tabcomputer?.terminal && !document.querySelector('.sd-booting'), null, { timeout: 90_000 });
+  await page.waitForFunction(() => document.querySelector('.sd-gamestudio'), null, { timeout: 20_000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  const front = await page.evaluate(() => ({
+    studio: !!document.querySelector('.sd-gamestudio'),
+    maximized: window.__tabcomputer.desktop.windows().find((w) => w.appId === 'gamestudio')?.state,
+    welcome: !!document.querySelector('.sd-welcome'),
+  }));
+  check(front.studio && front.maximized === 'maximized' && !front.welcome, 'tabcomputer.com (the gamestudio profile) opens the Game Studio maximized, with no welcome card', JSON.stringify(front));
+  await shot(page, 'front');
+  // the rest on the desktop profile (os.tabcomputer.com's)
+  await page.goto(new URL('/?profile=tabcomputer', base).toString());
+  await page.waitForFunction(() => window.__tabcomputer?.terminal && !document.querySelector('.sd-booting'), null, { timeout: 90_000 });
+  const plain = await page.evaluate(() => !!document.querySelector('.sd-gamestudio'));
+  check(!plain, 'the desktop profile (os.tabcomputer.com) does not open it by itself');
 
   // the welcome card would sit over the studio
   await page.evaluate(() => { const kill = () => document.querySelector('.sd-welcome')?.remove(); kill(); setInterval(kill, 200); });

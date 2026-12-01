@@ -1067,7 +1067,12 @@ export function bootDesktop(deps: DesktopDeps): Desktop {
         // Never over an app the address asked for (tabcomputer#139): the card waits for a visit without a link
         let seen = true;
         try { seen = !!localStorage.getItem('tabcomputer-desktop-welcome'); } catch {}
-        if (!seen && !ASKED_FOR_APP) setTimeout(() => void import('./welcome').then(m => m.showWelcome(ctx)), 900);
+        const start = activeProfile().start;
+        if (!seen && !ASKED_FOR_APP && activeProfile().welcome !== false) setTimeout(() => void import('./welcome').then(m => m.showWelcome(ctx)), 900);
+        // The profile's start app (tabcomputer.com: the Game Studio), unless the address asked for another or it's already open
+        if (start && !ASKED_FOR_APP && !wm.windows().some((w) => w.appId === start.app && w.state !== 'closed')) {
+          void wm.openApp(start.app).then((w) => { if (w && start.maximized && w.state !== 'maximized') w.maximize(); });
+        }
         // A live icon set showed its still so far: bring it to life (crossfaded)
         if (iconSet(iconSetId).kind === 'live') void switchIconSet(iconSetId);
       };

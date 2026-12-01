@@ -4,7 +4,7 @@
   "hostname": "tabcomputer",
   "description": "The Unix edition: the desktop UI, the TCP relay on, Debian and native programs to the fore.",
   "hosts": [
-    "tabcomputer.com",
+    "os.tabcomputer.com",
     "*.tabcomputer.com"
   ],
   "default": true,

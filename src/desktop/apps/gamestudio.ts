@@ -63,6 +63,19 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
       <select class="gs-size" title="Tiles" style="display:none"><option>4</option><option>6</option><option selected>8</option><option>12</option><option>16</option></select>
       <button class="sd-btn" data-act="go">Go</button>
     </div>`;
+  // tabcomputer.com is the Game Studio now; the desktop moved to os.tabcomputer.com, whose storage is its own
+  if (/^(www\.)?tabcomputer\.com$/.test(location.hostname)) {
+    let seen = false;
+    try { seen = !!localStorage.getItem('gamestudio-os-note'); } catch { /* private window */ }
+    if (!seen) {
+      const note = document.createElement('div');
+      note.className = 'sd-small';
+      note.style.cssText = 'padding:6px 10px;display:flex;gap:8px;align-items:center;border-bottom:1px solid rgba(128,128,128,.25)';
+      note.innerHTML = `<span style="flex:1">tabcomputer.com opens the Game Studio now. Your files and the whole desktop are still here, behind this window (the dock). <a href="https://os.tabcomputer.com/" target="_blank" rel="noopener">os.tabcomputer.com</a> is the desktop on its own; it keeps its own files, separate from this page's.</span><button class="sd-btn" data-act="note-ok">OK</button>`;
+      note.querySelector('button')!.addEventListener('click', () => { note.remove(); try { localStorage.setItem('gamestudio-os-note', '1'); } catch { /* ignore */ } });
+      root.prepend(note);
+    }
+  }
   const win = wm.createWindow({ appId: 'gamestudio', title: 'Game Studio', width: Math.min(1100, wa.width - 40), height: Math.min(720, wa.height - 40), content: { kind: 'dom', element: root } });
   const $ = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector(sel) as T;
   const canvas = $<HTMLCanvasElement>('.gs-canvas');

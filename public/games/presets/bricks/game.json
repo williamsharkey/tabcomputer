@@ -1,0 +1,20 @@
+{
+  "id": "bricks",
+  "title": "Bricks",
+  "goal": "Keep the ball in play with the paddle and break every brick. Space serves.",
+  "tags": ["breakout", "paddle", "ball", "fixed"],
+  "camera": { "rig": "fixed", "at": [0, 20, 12], "look": [0, 0, -1] },
+  "inputs": { "move": "wasd|arrows", "serve": "space" },
+  "tunables": { "paddleSpeed": 14, "paddleWidth": 3, "ballSpeed": 11, "speedUp": 1.02, "serveDelay": 2, "width": 8, "top": -10, "bottom": 9, "lives": 3, "rows": 5, "cols": 7 },
+  "state": { "score": 0, "lives": 3 },
+  "sky": 5,
+  "bot": "seek:ball",
+  "systems": [
+    "systems/move/paddle.js",
+    "systems/gameplay/serve.js",
+    "systems/gameplay/bounce.js",
+    "systems/gameplay/smash.js",
+    "systems/gameplay/lose.js",
+    "systems/ui/hud.js"
+  ]
+}

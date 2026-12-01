@@ -1,0 +1,21 @@
+{
+  "id": "shadow",
+  "title": "Shadow",
+  "goal": "Sneak to the exit. Guards see in a cone in front of them; walls block their view. Being seen fills the alarm; a full alarm and you're caught.",
+  "tags": ["stealth", "guards", "vision", "top-down"],
+  "camera": { "rig": "follow", "target": "player", "height": 16, "distance": 8 },
+  "inputs": { "move": "wasd|arrows", "sneak": "shift" },
+  "tunables": { "speed": 4.5, "sneakSpeed": 2, "guardSpeed": 2, "viewRange": 6, "viewAngle": 70, "alarmRate": 0.7, "alarmCalm": 0.15, "gemPoints": 1, "exitPoints": 10, "arena": 14 },
+  "state": { "score": 0, "alarm": 0, "seen": false },
+  "sky": 5,
+  "bot": "auto",
+  "systems": [
+    "systems/move/sneak.js",
+    "systems/gameplay/walls.js",
+    "systems/gameplay/patrol.js",
+    "systems/gameplay/vision.js",
+    "systems/gameplay/gems.js",
+    "systems/gameplay/exit.js",
+    "systems/ui/hud.js"
+  ]
+}

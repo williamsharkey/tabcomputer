@@ -1,0 +1,20 @@
+{
+  "id": "plot",
+  "title": "Plot",
+  "goal": "Stand on empty soil and press E to plant a seed. When the crop is grown, press E on it to harvest it for gold. Buy seeds at the stall with E.",
+  "tags": ["farm", "grow", "economy", "top-down"],
+  "camera": { "rig": "follow", "target": "player", "height": 12, "distance": 9 },
+  "inputs": { "move": "wasd|arrows", "use": "e" },
+  "tunables": { "speed": 5, "growTime": 8, "cropPrice": 3, "seedCost": 4, "seedPack": 3, "startSeeds": 4, "reach": 0.8, "shopReach": 1.8 },
+  "state": { "score": 0, "gold": 0, "seeds": 4 },
+  "sky": 7,
+  "bot": "auto",
+  "systems": [
+    "systems/move/walk.js",
+    "systems/gameplay/plant.js",
+    "systems/gameplay/grow.js",
+    "systems/gameplay/harvest.js",
+    "systems/gameplay/shop.js",
+    "systems/ui/hud.js"
+  ]
+}

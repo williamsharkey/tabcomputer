@@ -1,0 +1,255 @@
+// tabgame core (docs/GAMESTUDIO.md): the object a game's systems get (`g`), the
+// fixed-step loop, and the host side: hot swaps, refresh, snapshots, stats.
+// The world, clock, input, audio and HUD belong to the Game, never to a game's
+// modules, so swapping a module keeps everything the player sees.
+import { World, Vec3, seededRandom } from './world.js';
+import { Input } from './input.js';
+import { Audio } from './audio.js';
+import { Hud } from './hud.js';
+import { Signals } from './signals.js';
+
+const STEP = 1 / 60;
+
+export class Game {
+  /**
+   * manifest: game.json; modules: { prefabs, setup, systems: [[path, fn]], sfx, music, style }
+   * opts: { view (render.js View) | null, document, hudParent, audioCtx, seed, send (signals out), now }
+   */
+  constructor(manifest, modules, opts = {}) {
+    this.manifest = manifest;
+    this.opts = opts;
+    this.frame = 0;
+    this.t = 0;
+    this.dt = STEP;
+    this.acc = 0;
+    this.timescale = 1;
+    this.paused = false;
+    this.seed = opts.seed ?? 1;
+    this.rand = seededRandom(this.seed);
+    this.view = opts.view ?? null;
+    this.palette = modules.style?.palette ?? manifest.palette ?? [];
+    this.prefabs = modules.prefabs ?? {};
+    this.world = new World({
+      prefabs: this.prefabs,
+      onSpawn: (e) => { if (this.view && e.prefab !== '_') this.view.attach(e, this.prefabs[e.prefab], this.palette); },
+      onRemove: (e) => { if (this.view) this.view.detach(e); },
+    });
+    this.input = new Input(manifest.inputs ?? {});
+    this.audio = new Audio({ ctx: opts.audioCtx ?? null, now: () => this.t });
+    this.audio.setSfx(modules.sfx ?? {});
+    if (modules.music) this.audio.setMusic(modules.music);
+    this.hud = new Hud(opts.document ?? null, opts.hudParent ?? null);
+    this.signals = new Signals({ send: opts.send ?? (() => {}), now: () => this.t, intervals: opts.intervals });
+    this.tune = { ...(manifest.tunables ?? {}) };
+    this.state = JSON.parse(JSON.stringify(manifest.state ?? {}));
+    this.events = {};
+    this.handlers = new Map();
+    this.systems = [];        // { path, name, fn, prev, throws: [] , quarantined }
+    this.setup = modules.setup ?? (() => {});
+    this.over = null;
+    this.travel = 0;
+    this.edits = [];          // what each hot update cost (the edit badge)
+    if (this.view && manifest.camera) this.view.rig = { ...this.view.rig, ...manifest.camera };
+    if (this.view && manifest.sky !== undefined) this.view.setSky(manifest.sky, this.palette);
+    for (const [path, fn] of modules.systems ?? []) this.systems.push(this.makeSystem(path, fn));
+    this.runSetup();
+  }
+
+  makeSystem(path, fn) {
+    if (typeof fn !== 'function') throw new Error(`${path}: a system must export a function (export default function update(g, dt) {...})`);
+    return { path, name: path.split('/').pop().replace(/\.m?js$/, ''), fn, prev: null, throws: [], quarantined: false };
+  }
+
+  runSetup() {
+    const specs = [];
+    // setup sees the whole game, but its spawns are collected for the keyed diff
+    const collect = Object.create(this);
+    collect.spawn = (prefab, spec = {}) => { specs.push([prefab, spec]); return null; };
+    this.setup(collect);
+    // unkeyed setup spawns get keys by order, so an edited setup diffs instead of duplicating
+    const counts = {};
+    for (const [prefab, spec] of specs) if (!spec.key) { counts[prefab] = (counts[prefab] ?? 0) + 1; spec.key = `${prefab}#${counts[prefab]}`; }
+    return this.world.applySetup(specs);
+  }
+
+  // ── what systems see (g) ──
+  api() { return this; }
+  spawn(prefab, spec) { return this.world.spawn(prefab, spec); }
+  remove(e) { this.world.remove(e); }
+  all(tag) { return this.world.all(tag); }
+  each(tag, fn) { this.world.each(tag, fn); }
+  first(tag) { return this.world.first(tag); }
+  count(tag) { return this.world.count(tag); }
+  near(e, tag, r) { return this.world.near(e, tag, r); }
+  nearest(e, tag, r) { return this.world.nearest(e, tag, r); }
+  touching(e, tag) { return this.world.touching(e, tag); }
+  get player() { return this.world.first('player'); }
+  /** The move axis as a ground-plane direction: up/W is -z, right/D is +x. */
+  moveDir(action = 'move') { const a = this.input.axis(action); return new Vec3(a.x, 0, -a.y); }
+  vec(x, y, z) { return new Vec3(x, y, z); }
+  random(min = 0, max = 1) { return min + this.rand() * (max - min); }
+  pick(list) { return list[Math.floor(this.rand() * list.length)]; }
+  emit(name, payload) { this.events[name] = (this.events[name] ?? 0) + 1; for (const fn of this.handlers.get(name) ?? []) fn(payload); }
+  on(name, fn) { if (!this.handlers.has(name)) this.handlers.set(name, []); this.handlers.get(name).push(fn); }
+  sfx(name, opts) { return this.audio.play(name, opts); }
+  log(msg) { this.signals.report({ kind: 'warning', level: 'info', message: String(msg) }); }
+  end(reason = 'over') { if (!this.over) { this.over = reason; this.state.over = reason; this.emit('over', reason); this.hud.message(String(reason).toUpperCase(), 9999, this.t); } }
+
+  // ── the loop ──
+  /** Advance real time `dt` (seconds) in fixed steps. */
+  tick(dt) {
+    if (this.paused) { this.render(); return 0; }
+    this.acc += Math.min(dt, 0.25) * this.timescale;
+    let n = 0;
+    while (this.acc >= STEP) { this.step(); this.acc -= STEP; n++; }
+    this.render();
+    return n;
+  }
+
+  step() {
+    this.frame++;
+    this.t += STEP;
+    this.opts.beforeStep?.(this);
+    this.input.step(this.frame);
+    const p0 = this.player?.pos.clone();
+    for (const s of this.systems) {
+      if (s.quarantined) continue;
+      try { s.fn(this, STEP); }
+      catch (err) { this.systemThrew(s, err); }
+    }
+    for (const e of this.world.entities.values()) {
+      e.age += STEP;
+      if (e.gravity) { e.vel.y -= e.gravity * STEP; }
+      if (e.vel.x || e.vel.y || e.vel.z) e.pos.add(e.vel, STEP);
+      if (e.gravity && e.pos.y <= 0) { e.pos.y = 0; if (e.vel.y < 0) e.vel.y = 0; e.grounded = true; } else if (e.gravity) e.grounded = false;
+      if (!Number.isFinite(e.pos.x + e.pos.y + e.pos.z)) {
+        this.signals.report({ kind: 'error', message: `NaN position on ${e.prefab} ${e.key ?? e.id}`, source: 'physics' });
+        e.pos.set(0, 0, 0); e.vel.set(0, 0, 0);
+      }
+    }
+    const p1 = this.player?.pos;
+    if (p0 && p1) this.travel += p1.dist2d(p0);
+    this.audio.tick();
+    this.signals.step();
+  }
+
+  systemThrew(s, err) {
+    this.signals.report({ kind: 'error', message: `${s.name}: ${err?.message ?? err}`, stack: err?.stack, source: s.path });
+    s.throws.push(this.frame);
+    s.throws = s.throws.filter((f) => this.frame - f <= 60);
+    if (s.throws.length >= 2) {
+      // quarantine: back to the last version that ran, else off
+      if (s.prev) { s.fn = s.prev; s.prev = null; s.throws = []; this.signals.report({ kind: 'warning', message: `${s.name}: reverted to its previous version after it threw twice`, source: s.path, fatal: true }); }
+      else { s.quarantined = true; this.signals.report({ kind: 'error', message: `${s.name}: turned off after it threw twice`, source: s.path, fatal: true }); }
+    }
+  }
+
+  render() {
+    if (!this.view) return;
+    for (const e of this.world.entities.values()) this.view.sync(e);
+    const rig = this.view.rig;
+    this.view.updateCamera(rig.target ? this.world.first(rig.target) : null, STEP, this.t);
+    this.hud.draw(this.t);
+    if (!this.opts.noDraw) this.view.render(this.opts.viewport ?? null);
+  }
+
+  /** Run `seconds` of game time headless (tests, bots, the canary). `bot(g)` sets input each step. */
+  run(seconds, bot = null) {
+    const steps = Math.round(seconds / STEP);
+    for (let i = 0; i < steps; i++) { bot?.(this); this.step(); }
+    this.render();
+    return this.stats();
+  }
+
+  // ── hot updates (each returns { level, ms }) ──
+  timed(level, fn) { const t0 = performance.now(); const detail = fn(); const r = { level, ms: Math.round((performance.now() - t0) * 100) / 100, ...(detail ?? {}) }; this.edits.push(r); return r; }
+
+  swapSystem(path, fn) {
+    return this.timed('system', () => {
+      const s = this.systems.find((x) => x.path === path);
+      if (!s) { this.systems.push(this.makeSystem(path, fn)); return { added: path }; }
+      if (typeof fn !== 'function') throw new Error(`${path}: a system must export a function`);
+      s.prev = s.fn; s.fn = fn; s.throws = []; s.quarantined = false;
+      return { swapped: path };
+    });
+  }
+  setSystems(list) {
+    return this.timed('system', () => {
+      const keep = new Map(this.systems.map((s) => [s.path, s]));
+      this.systems = list.map(([path, fn]) => { const s = keep.get(path); if (s && fn === undefined) return s; if (s) { s.prev = s.fn; s.fn = fn; return s; } return this.makeSystem(path, fn); });
+      return { systems: this.systems.length };
+    });
+  }
+  setTunables(t) { return this.timed('tunable', () => { Object.assign(this.tune, t); return { tunables: Object.keys(t).length }; }); }
+  setPrefabs(prefabs) {
+    return this.timed('prefab', () => {
+      const changed = Object.keys(prefabs).filter((k) => JSON.stringify(prefabs[k]) !== JSON.stringify(this.prefabs[k]));
+      this.prefabs = prefabs; this.world.prefabs = prefabs;
+      let rebuilt = 0;
+      if (this.view) for (const k of changed) rebuilt += this.view.rebuild(this.world.entities.values(), k, prefabs[k], this.palette);
+      return { changed, rebuilt };
+    });
+  }
+  setSetup(fn) { return this.timed('setup', () => { this.setup = fn; return this.runSetup(); }); }
+  setStyle(style) {
+    return this.timed('style', () => {
+      this.palette = style?.palette ?? this.palette;
+      if (this.view) { this.view.repaint(this.palette); if (this.manifest.sky !== undefined) this.view.setSky(this.manifest.sky, this.palette); }
+      return { colors: this.palette.length };
+    });
+  }
+  setSfx(table) { return this.timed('sound', () => { this.audio.setSfx(table); return { sounds: Object.keys(table ?? {}).length }; }); }
+  setMusic(score) { return this.timed('music', () => { this.audio.setMusic(score); return { bpm: score?.bpm }; }); }
+  setCamera(cam) { return this.timed('camera', () => { if (this.view) this.view.rig = { ...this.view.rig, ...cam }; return {}; }); }
+
+  /**
+   * Refresh Scene: rebuild the world from setup, keeping the named tags (player,
+   * camera is kept by the view) and the game state unless `state: false`.
+   */
+  refresh({ keep = ['player'], state = true } = {}) {
+    return this.timed('refresh', () => {
+      const snap = this.world.snapshot({ exact: true });
+      const kept = snap.filter((s) => keep.some((k) => s.tags.includes(k) || s.prefab === k));
+      const savedState = state ? JSON.parse(JSON.stringify(this.state)) : null;
+      this.world.clear();
+      this.world.authored.clear();
+      this.over = null;
+      this.state = savedState ?? JSON.parse(JSON.stringify(this.manifest.state ?? {}));
+      delete this.state.over;
+      this.runSetup();
+      // kept entities replace their fresh setup copies (same key) so they stay where they were
+      for (const s of kept) {
+        const fresh = s.key ? this.world.byKey.get(s.key) : null;
+        if (fresh) { fresh.pos.set(...s.pos); fresh.vel.set(...s.vel); fresh.rot.set(...s.rot); Object.assign(fresh.data, s.data); }
+        else this.world.restore([s]);
+      }
+      return { kept: kept.length, entities: this.world.entities.size };
+    });
+  }
+
+  snapshot() {
+    return { v: 1, id: this.manifest.id, frame: this.frame, t: this.t, rand: this.rand.state(), state: JSON.parse(JSON.stringify(this.state)), tune: { ...this.tune }, entities: this.world.snapshot({ exact: true }), camera: this.view ? this.view.camPos.toArray() : null };
+  }
+  restore(snap) {
+    this.world.clear(); this.world.authored.clear();
+    this.world.restore(snap.entities);
+    this.frame = snap.frame; this.t = snap.t; this.rand.setState(snap.rand);
+    this.state = JSON.parse(JSON.stringify(snap.state)); Object.assign(this.tune, snap.tune);
+    if (snap.camera && this.view) this.view.camPos.set(...snap.camera);
+  }
+
+  /** What tests, bots, `game state` and the tile badges read. */
+  stats() {
+    const byPrefab = {};
+    for (const e of this.world.entities.values()) byPrefab[e.prefab] = (byPrefab[e.prefab] ?? 0) + 1;
+    return {
+      id: this.manifest.id, t: Math.round(this.t * 100) / 100, frames: this.frame,
+      state: JSON.parse(JSON.stringify(this.state)), over: this.over, entities: byPrefab,
+      events: { ...this.events }, sfx: { ...this.audio.plays }, travel: Math.round(this.travel * 10) / 10,
+      player: this.player ? this.player.pos.toArray().map((n) => Math.round(n * 100) / 100) : null,
+      errors: [...this.signals.groups.values()].filter((g) => g.kind === 'error').map((g) => ({ count: g.count, message: g.example, where: g.frames[0] ?? g.source })),
+      quarantined: this.systems.filter((s) => s.quarantined).map((s) => s.path),
+      render: this.view ? this.view.digest() : null,
+    };
+  }
+}

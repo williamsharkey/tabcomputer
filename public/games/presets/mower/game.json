@@ -1,0 +1,17 @@
+{
+  "id": "mower",
+  "title": "Mower",
+  "goal": "Mow every patch of grass before the time runs out.",
+  "tags": ["mow", "cover", "timer", "top-down"],
+  "camera": { "rig": "follow", "target": "player", "height": 14, "distance": 9 },
+  "inputs": { "move": "wasd|arrows", "boost": "space" },
+  "tunables": { "speed": 5, "boostSpeed": 9, "time": 60, "arena": 14 },
+  "state": { "score": 0, "time": 60 },
+  "sky": 7,
+  "systems": [
+    "systems/move/drive.js",
+    "systems/gameplay/mow.js",
+    "systems/gameplay/timer.js",
+    "systems/ui/hud.js"
+  ]
+}

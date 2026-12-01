@@ -267,6 +267,30 @@ export class Game {
     if (snap.camera && this.view) this.view.camPos.set(...snap.camera);
   }
 
+  /**
+   * What a player sees at the start (game test prints it): the view's make-up, and warnings for
+   * a start a person would find broken: facing a wall, the player out of view, only sky.
+   */
+  firstLook() {
+    if (!this.view) return null;
+    for (const e of this.world.entities.values()) this.view.sync(e);
+    const rig = this.view.rig;
+    this.view.updateCamera(rig.target ? this.world.first(rig.target) : null, 10, this.t);
+    const byId = new Map([...this.world.entities.values()].map((e) => [e.id, e]));
+    const parts = this.view.composition((id) => byId.get(id)?.prefab);
+    const warnings = [];
+    const [top, share] = parts[0] ?? [];
+    const topTags = this.prefabs[top]?.tags ?? [];
+    void topTags;
+    if (parts.blocked >= 0.8) warnings.push(`something is right in front of the camera at the start (${top} ${Math.round(share * 100)}% of the view): the player faces a wall, or the camera is inside something (turn the player in setup.js or move the camera)`);
+    // only for a camera looking out (from straight above, the background is the floor: a sea, a night)
+    const lookingDown = -this.view.camera.matrixWorld.elements[9] < -0.7;
+    if (top === 'sky' && share >= 0.85 && !lookingDown) warnings.push('the start view is almost all sky: the camera misses the level');
+    const p = this.player;
+    if (p && !['fps'].includes(rig.rig) && !this.view.sees(p.pos)) warnings.push('the player is not in view at the start (camera height, distance or target)');
+    return { parts, warnings };
+  }
+
   /** What tests, bots, `game state` and the tile badges read. */
   stats() {
     const byPrefab = {};

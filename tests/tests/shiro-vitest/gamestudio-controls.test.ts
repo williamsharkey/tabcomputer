@@ -104,3 +104,17 @@ describe('the camera on a phone', () => {
     expect(v.camera.fov).toBeLessThanOrEqual(100);
   });
 });
+
+describe('what the player sees at the start (game test)', () => {
+  it('no preset starts badly; a wall right in front of a first-person player is a warning', async () => {
+    const { readdirSync } = await import('node:fs');
+    for (const id of readdirSync(PRESETS).filter((d) => !d.includes('.'))) {
+      const { game } = await openGame(`${PRESETS}${id}`, {});
+      expect(game.firstLook().warnings, id).toEqual([]);
+    }
+    const { game } = await openGame(`${PRESETS}crawl`, {});
+    const p = game.player;
+    game.spawn('wall', { pos: [p.pos.x + Math.sin(p.rot.y) * 1.2, 0, p.pos.z + Math.cos(p.rot.y) * 1.2] });
+    expect(game.firstLook().warnings.join()).toMatch(/right in front of the camera/);
+  });
+});

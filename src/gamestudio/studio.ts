@@ -118,15 +118,17 @@ export async function infoOf(fs: FileSystem, dir: string): Promise<string> {
 /** `game test`: a headless run in this page, reported like play.mjs. */
 export async function testGame(fs: FileSystem, dir: string, { seconds = 20, bot = null as string | null, seed = 1 } = {}) {
   const signals: string[] = [];
-  const loaded = await TG.loadGame(tabIO(fs, dir), { seed, send: (c: string, l: string) => signals.push(`${c}: ${l}`) });
+  // a View with no renderer: meshes and a camera, so the test can say what the player sees at the start
+  const loaded = await TG.loadGame(tabIO(fs, dir), { seed, view: new TG.View({ aspect: 16 / 9 }), send: (c: string, l: string) => signals.push(`${c}: ${l}`) });
   const g = loaded.game;
+  const look = g.firstLook();
   const [name, tag] = String(bot ?? '').split(':');
   const problems = TG.checkGame(g.manifest, { prefabs: g.prefabs, music: g.audio.score, style: { palette: g.palette }, sfx: g.audio.sfx },
     () => true);
   const t0 = performance.now();
   const stats = g.run(seconds, name ? TG.botFor(name, tag ? { tag } : {}) : TG.defaultBot(g));
   const ms = performance.now() - t0;
-  const r = { ...stats, problems, hud: Object.entries(g.hud.values).map(([k, v]) => `${k}: ${typeof v === 'number' ? Math.round((v as number) * 10) / 10 : v}`).join('   '), draws: null, programs: null, simSpeed: Math.round((seconds * 1000) / Math.max(ms, 0.001)), signals: signals.slice(-20) };
+  const r = { ...stats, look, problems, hud: Object.entries(g.hud.values).map(([k, v]) => `${k}: ${typeof v === 'number' ? Math.round((v as number) * 10) / 10 : v}`).join('   '), draws: null, programs: null, simSpeed: Math.round((seconds * 1000) / Math.max(ms, 0.001)), signals: signals.slice(-20) };
   return { result: r, text: report(r), ok: !problems.length && !stats.errors.length };
 }
 

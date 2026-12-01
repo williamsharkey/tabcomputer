@@ -55,6 +55,10 @@ The runtime draws what games used to each write for themselves (`games/runtime/c
   `g.saved.best`), and Play again (R on a keyboard).
 - **`g.saved`**: values kept across restarts and, through the host's store (localStorage),
   reloads.
+- **A first look**: `game test` says what the camera sees at the start, by casting rays over the
+  view (no GPU needed): `view at the start: ground 82% · sky 12% · stone 3%`, with a WARNING when
+  something is right in front of the camera (a player facing a wall), the player is outside the
+  view, or a camera looking out sees only sky.
 - **A tall view**: a portrait phone widens the camera's field of view (up to 100°) so the level
   keeps the width a 4:3 view sees; the HUD wraps.
 

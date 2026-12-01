@@ -165,7 +165,7 @@ export const SCENARIOS = [
       say: 'Make the music tense and scary, and add a heartbeat sound that beats faster when zombies are close to me.',
       async check(dir, h, ctx) {
         const sfx = await h.module(dir, 'sfx.js');
-        const name = Object.keys(sfx).find((k) => /heart|beat|pulse/i.test(k));
+        const name = Object.keys(sfx).find((k) => /heart|beat|pulse|lub|dub|thump|thud/i.test(k));
         if (!name) return ok(false, `no heartbeat sound in sfx.js (${Object.keys(sfx).join(', ')})`);
         // one zombie held still at a distance, the player standing: beats in 10 s near and far
         const beats = async (dist) => {

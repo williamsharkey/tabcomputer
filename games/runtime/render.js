@@ -100,6 +100,38 @@ export class View {
     o.scale.set(e.scale.x, e.scale.y, e.scale.z);
   }
 
+  /**
+   * What the camera sees, without drawing: rays through a grid over the view, each counted for
+   * the entity it hits first (see-through parts skipped) or 'sky'. Returns [[name, share], ...]
+   * largest first; nameOf(entityId) names an entity (its prefab).
+   */
+  composition(nameOf, cols = 32, rows = 18) {
+    this.scene.updateMatrixWorld(true);
+    this.camera.updateMatrixWorld(); this.camera.updateProjectionMatrix();
+    const ray = new THREE.Raycaster(), counts = new Map();
+    let centre = 0, centreNear = 0;
+    const solid = (h) => { const m = h.object.material; return !(m && m.transparent && (m.opacity ?? 1) < 0.3); };
+    const owner = (o) => { while (o && o.userData?.entity === undefined) o = o.parent; return o?.userData.entity; };
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      ray.setFromCamera({ x: ((i + 0.5) / cols) * 2 - 1, y: ((j + 0.5) / rows) * 2 - 1 }, this.camera);
+      const hit = ray.intersectObjects(this.scene.children, true).find(solid);
+      const name = hit ? nameOf(owner(hit.object)) ?? 'other' : 'sky';
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+      // the middle third of the view: what is straight ahead, and how close
+      if (Math.abs(i + 0.5 - cols / 2) < cols / 6 && Math.abs(j + 0.5 - rows / 2) < rows / 6) { centre++; if (hit && hit.distance < 3) centreNear++; }
+    }
+    const parts = [...counts].sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, Math.round((100 * n) / (cols * rows)) / 100]);
+    parts.blocked = centre ? centreNear / centre : 0;
+    return parts;
+  }
+
+  /** Is a point inside the camera's view (ignoring what is in front of it)? */
+  sees(p) {
+    this.camera.updateMatrixWorld(); this.camera.updateProjectionMatrix();
+    const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+    return f.containsPoint(new THREE.Vector3(p.x, p.y + 0.3, p.z));
+  }
+
   /** Camera rigs (game.json `camera`): follow, chase, fixed, orbit, side, iso, fps. */
   updateCamera(target, dt, t) {
     const r = this.rig;

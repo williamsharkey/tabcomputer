@@ -149,8 +149,9 @@ above], "mood": "..." }`.
 ## Testing
 
 `game test .` loads the game headlessly, plays it with a bot and prints problems (by file and
-key), errors (each kind once, with a count), state, entity counts, events, sounds, the HUD and
-how far the player moved. Exit 0: no problems, no errors. Options: `--seconds N`,
+key), errors (each kind once, with a count), state, entity counts, events, sounds, the HUD,
+how far the player moved and what the camera sees at the start. Exit 0: no problems, no errors.
+Fix every WARNING too (facing a wall, the player out of view): it is what the player sees first. Options: `--seconds N`,
 `--bot auto|idle|wander|seek:TAG|flee:TAG`. The `auto` bot flees enemies and walks to pickups
 and goals. If no stock bot can play the game (aiming, timing, building), write `bot.js`; `game
 test` and the studio's wall use it:

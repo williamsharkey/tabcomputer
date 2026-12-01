@@ -15,6 +15,10 @@ export function report(r) {
   lines.push(`entities: ${JSON.stringify(r.entities)}`);
   lines.push(`events: ${JSON.stringify(r.events)}   sounds: ${JSON.stringify(r.sfx)}`);
   lines.push(`player: ${JSON.stringify(r.player)}, moved ${r.travel}   hud: ${JSON.stringify(r.hud)}`);
+  if (r.look) {
+    lines.push(`view at the start: ${r.look.parts.slice(0, 4).map(([k, s]) => `${k} ${Math.round(s * 100)}%`).join(' · ')}`);
+    for (const w of r.look.warnings) lines.push(`WARNING: ${w}`);
+  }
   if (r.draws !== null && r.draws !== undefined && r.render) lines.push(`render: ${r.render.meshes} meshes, ${r.render.triangles} triangles, ${r.draws} draw calls total, ${r.programs} shader programs`);
   const watches = (r.signals ?? []).filter((l) => l.startsWith('watches:'));
   if (watches.length) lines.push(`watches fired: ${watches.length}\n  ${watches.slice(-5).join('\n  ')}`);

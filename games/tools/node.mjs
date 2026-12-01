@@ -79,6 +79,7 @@ export async function playGame(dir, { seconds = 20, bot = null, botOpts = {}, se
   // no bot named: the game's own (bot.js, else game.json `bot`, else auto)
   if (bot && String(bot).includes(':')) { const [name, tag] = String(bot).split(':'); bot = name; botOpts = { ...botOpts, tag }; }
   const player = bot ? botFor(bot, botOpts) : defaultBot(g.game);
+  const look = g.game.firstLook();
   const t0 = performance.now();
   const stats = g.game.run(seconds, player);
   const ms = performance.now() - t0;
@@ -90,5 +91,6 @@ export async function playGame(dir, { seconds = 20, bot = null, botOpts = {}, se
     programs: g.gl ? g.gl.recording.programs : null,
     simSpeed: Math.round((seconds * 1000) / Math.max(ms, 0.001)),
     signals: g.signals.map(([c, l]) => `${c}: ${l}`).slice(-20),
+    look,
   };
 }

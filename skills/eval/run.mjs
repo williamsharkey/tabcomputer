@@ -26,6 +26,8 @@ const only = opt('tasks', '') ? opt('tasks').split(',') : null;
 const trials = Number(opt('trials', 1));
 const tag = opt('tag', new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-'));
 const maxTurns = opt('max-turns', '40');
+const noSkills = args.includes('--no-skills');
+const recheck = opt('recheck', null);
 const work = join(homedir(), 'dev/tc-tools/gs-eval', tag);
 const results = join(ROOT, 'skills/eval/results');
 mkdirSync(results, { recursive: true });
@@ -77,14 +79,19 @@ for (const task of TASKS.filter((t) => !only || only.includes(t.id))) {
   for (const model of models) {
     for (let trial = 1; trial <= trials; trial++) {
       const dir = join(work, `${task.id}-${model.replace(/^claude-/, '')}-${trial}`);
-      const base = await fixture(task, dir);
-      task.prep?.(dir);
-      installSkills(dir, task.role);
-      const prompt = `${task.prompt}\n\nThis folder is a tabgame game (three.js, tabcomputer's Game Studio)${task.fixture === 'empty' ? ' — it is empty: create the game' : ''}. Use the tabgame skill and the ${task.role} skill. Test your change with: node $TABGAME/tools/play.mjs .`;
-      const run = args.includes('--dry') ? { ms: 0, cost: 0, turns: 0, error: null } : runClaude(dir, model, prompt);
+      // --recheck TAG: the checks again on that round's folders (no model, no fixture)
+      const from = recheck ? join(homedir(), 'dev/tc-tools/gs-eval', recheck, `${task.id}-${model.replace(/^claude-/, '')}-${trial}${noSkills ? '-noskills' : ''}`) : null;
+      if (recheck && !existsSync(from)) continue;
+      const workDir = from ?? dir + (noSkills ? '-noskills' : '');
+      const base = recheck ? await loadPreset(join(GAMES, 'presets', task.fixture.replace(/^combined:([^+]+).*$/, '$1') === 'empty' ? 'mower' : task.fixture.replace(/^combined:([^+]+).*$/, '$1'))) : await fixture(task, workDir);
+      if (!recheck) { task.prep?.(workDir); if (!noSkills) installSkills(workDir, task.role); }
+      const prompt = noSkills
+        ? `${task.prompt}\n\nThis folder is a three.js game that runs on the tabgame runtime${task.fixture === 'empty' ? ' — it is empty: create the game' : ''}. Test your change with: node $TABGAME/tools/play.mjs .`
+        : `${task.prompt}\n\nThis folder is a tabgame game (three.js, tabcomputer's Game Studio)${task.fixture === 'empty' ? ' — it is empty: create the game' : ''}. Use the tabgame skill and the ${task.role} skill. Test your change with: node $TABGAME/tools/play.mjs .`;
+      const run = args.includes('--dry') || recheck ? { ms: 0, cost: 0, turns: 0, error: null } : runClaude(workDir, model, prompt);
       let verdict;
-      try { verdict = await task.check(dir, helpers, base); } catch (err) { verdict = { pass: false, detail: `check failed: ${String(err?.message ?? err).slice(0, 300)}` }; }
-      const row = { tag, task: task.id, role: task.role, model, trial, pass: verdict.pass, detail: verdict.detail, cost: run.cost, turns: run.turns, seconds: Math.round(run.ms / 1000), error: run.error, dir };
+      try { verdict = await task.check(workDir, helpers, base); } catch (err) { verdict = { pass: false, detail: `check failed: ${String(err?.message ?? err).slice(0, 300)}` }; }
+      const row = { tag, task: task.id, role: task.role, model, skills: !noSkills, trial, pass: verdict.pass, detail: verdict.detail, cost: run.cost, turns: run.turns, seconds: Math.round(run.ms / 1000), error: run.error, dir: workDir };
       rows.push(row);
       appendFileSync(join(results, `${tag}.jsonl`), JSON.stringify(row) + '\n');
       console.log(`${verdict.pass ? 'PASS' : 'FAIL'} ${task.id} ${model} #${trial}  $${row.cost.toFixed(3)} ${row.turns ?? '?'} turns ${row.seconds}s  ${verdict.detail}${run.error ? `  [claude: ${run.error}]` : ''}`);

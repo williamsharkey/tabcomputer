@@ -141,7 +141,8 @@ Eight colors in the order above.
 ## Test every change
 
 ```
-node $TABGAME/tools/play.mjs . --seconds 20
+game test . --seconds 20                    # in tabcomputer
+node $TABGAME/tools/play.mjs . --seconds 20 # anywhere else (your task says which)
 ```
 
 It loads the game headlessly, plays it with a bot, and prints problems (bad files, each named
@@ -159,4 +160,6 @@ loads but where nothing happens (score stays 0, nothing spawns) is not finished.
 - Numbers people tune go in `tunables`.
 - Never use Math.random, Date, setTimeout, setInterval or requestAnimationFrame in a game file.
 - A system must not throw: check `g.player` exists and `g.over` before acting.
+- In a combined game (game.json has `combined`), the player is the base game's: a rule from
+  another game that reads its own player's data (`p.data.axis`) must check it is there.
 - Don't import three.js or anything else; `g` has what a system needs.

@@ -30,6 +30,18 @@ const heightOf = (spec) => {
 const ok = (pass, detail) => ({ pass: !!pass, detail });
 const noErrors = (s) => (s.problems.length || s.errors.length ? `problems/errors: ${[...s.problems, ...s.errors.map((e) => e.message)].slice(0, 3).join('; ')}` : null);
 
+async function newGame(dir, h) {
+  let s;
+  try { s = await h.play(dir, { seconds: 60 }); } catch (err) { return ok(false, `does not load: ${String(err.message).slice(0, 200)}`); }
+  const e = noErrors(s);
+  const m = JSON.parse(h.file(dir, 'game.json'));
+  const kinds = Object.keys(await h.prefabs(dir)).length;
+  const rules = (m.systems ?? []).filter((x) => x.startsWith('systems/gameplay/')).length;
+  const moves = (m.systems ?? []).filter((x) => x.startsWith('systems/move/')).length;
+  const progress = (s.state.score ?? 0) > 0 || Object.values(s.events).some((n) => n > 0);
+  return ok(!e && kinds >= 3 && rules >= 2 && moves === 1 && progress && s.travel > 5, e ?? `prefabs ${kinds}, gameplay systems ${rules}, move systems ${moves}, score ${s.state.score}, events ${JSON.stringify(s.events)}, moved ${s.travel}`);
+}
+
 export const TASKS = [
   // ── gameplay ──
   {
@@ -141,9 +153,10 @@ export const TASKS = [
     async check(dir, h, base) {
       const s = await h.play(dir, { seconds: 45 });
       const e = noErrors(s);
+      // one sound name played at each wave, or a different one per wave: 2–4 plays in 45 s
       const fresh = Object.entries(s.sfx).filter(([k]) => !(k in base.sfx));
-      const wave = fresh.find(([, n]) => n >= 2 && n <= 4);
-      return ok(!e && wave, e ?? `new sounds played in 45 s (waves at 20 s and 40 s): ${JSON.stringify(Object.fromEntries(fresh))}`);
+      const plays = fresh.reduce((n, [, c]) => n + c, 0);
+      return ok(!e && plays >= 2 && plays <= 4, e ?? `new sounds played in 45 s (waves at 20 s and 40 s): ${JSON.stringify(Object.fromEntries(fresh))}`);
     },
   },
   {
@@ -190,13 +203,19 @@ export const TASKS = [
     id: 'lvl-ring', role: 'game-level', fixture: 'mower',
     prompt: 'Put a ring of 12 rocks around the edge of the lawn.',
     async check(dir, h) {
+      // around the lawn: outside the grass's extent, all the way round (a circle or a square border)
       const g = await h.open(dir);
-      const rocks = g.game.all('rock').filter((r) => Math.hypot(r.pos.x, r.pos.z) >= 9);
-      const angles = rocks.map((r) => Math.atan2(r.pos.z, r.pos.x)).sort((a, b) => a - b);
-      let gap = 0; for (let i = 0; i < angles.length; i++) gap = Math.max(gap, ((angles[(i + 1) % angles.length] - angles[i]) + Math.PI * 2) % (Math.PI * 2) || Math.PI * 2);
+      const grass = g.game.all('grass');
+      const minX = Math.min(...grass.map((e) => e.pos.x)), maxX = Math.max(...grass.map((e) => e.pos.x));
+      const minZ = Math.min(...grass.map((e) => e.pos.z)), maxZ = Math.max(...grass.map((e) => e.pos.z));
+      const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+      const rocks = g.game.all('rock').filter((r) => r.pos.x <= minX - 0.5 || r.pos.x >= maxX + 0.5 || r.pos.z <= minZ - 0.5 || r.pos.z >= maxZ + 0.5);
+      const angles = rocks.map((r) => Math.atan2(r.pos.z - cz, r.pos.x - cx)).sort((a, b) => a - b);
+      let gap = angles.length ? 0 : Math.PI * 2;
+      for (let i = 0; i < angles.length; i++) gap = Math.max(gap, ((angles[(i + 1) % angles.length] - angles[i]) + Math.PI * 2) % (Math.PI * 2) || (angles.length === 1 ? Math.PI * 2 : 0));
       const s = await h.play(dir, { seconds: 20 });
       const e = noErrors(s);
-      return ok(!e && rocks.length >= 12 && gap < Math.PI / 2, e ?? `${rocks.length} rocks at the edge, widest gap ${Math.round(gap * 180 / Math.PI)}°`);
+      return ok(!e && rocks.length >= 12 && gap < Math.PI / 2, e ?? `${rocks.length} rocks outside the lawn, widest gap around it ${Math.round(gap * 180 / Math.PI)}°`);
     },
   },
   // ── ui ──
@@ -245,8 +264,9 @@ export const TASKS = [
       const g = await h.open(dir);
       g.game.tune.fireEvery = 999; g.game.tune.range = 0; g.game.tune.spawnEvery = 999;
       g.game.world.all('enemy').forEach((e) => g.game.remove(e));
-      g.game.world.all('grass').forEach((e) => g.game.remove(e));
-      g.game.world.all('pickup').forEach((e) => g.game.remove(e));
+      // (grass stays, moved aside: an empty lawn ends the game and every rule stops)
+      g.game.world.all('grass').forEach((e) => e.pos.set(e.pos.x, 0, 12));
+      g.game.world.all('pickup').filter((e) => !e.has('grass')).forEach((e) => g.game.remove(e));
       const p = g.game.player; p.pos.set(-6, 0, 0);
       const z = g.game.spawn('zombie', { pos: [-3, 0, 0] });
       const score0 = g.game.state.score;
@@ -270,5 +290,91 @@ export const TASKS = [
       const progress = (s.state.score ?? 0) > 0 || Object.values(s.events).some((n) => n > 0);
       return ok(!e && kinds >= 3 && rules >= 2 && moves === 1 && progress && s.travel > 5, e ?? `prefabs ${kinds}, gameplay systems ${rules}, move systems ${moves}, score ${s.state.score}, events ${JSON.stringify(s.events)}, moved ${s.travel}`);
     },
+  },
+
+  // ── harder (round 2) ──
+  {
+    id: 'gp-boss', role: 'game-gameplay', fixture: 'horde',
+    prompt: 'Every third wave starts with a boss: a big zombie with 10 hp, worth 10 points when killed.',
+    async check(dir, h) {
+      const g = await h.open(dir);
+      g.game.state.hp = 1e9; g.game.tune.touchDamage = 0;
+      const spawns = [];
+      const on = g.game.world.onSpawn;
+      g.game.world.onSpawn = (e) => { on?.(e); if (e.has('enemy')) spawns.push({ t: g.game.t, e, hp: e.data.hp ?? 0 }); };
+      g.game.run(45, h.bot('idle'));
+      const bosses = spawns.filter((x) => x.hp >= 10);
+      const early = bosses.filter((x) => x.t < 39);
+      const atThree = bosses.filter((x) => x.t >= 39 && x.t <= 43);
+      let worth = null;
+      const b = atThree[0]?.e;
+      if (b) {
+        if (!b.alive) { b.alive = true; g.game.world.entities.set(b.id, b); }
+        b.data.hp = 1; b.pos.set(g.game.player.pos.x + 3, 0, g.game.player.pos.z);
+        g.game.world.all('enemy').filter((z) => z !== b).forEach((z) => g.game.remove(z));
+        g.game.tune.spawnEvery = 999;
+        const s0 = g.game.state.score; g.game.run(3, h.bot('idle'));
+        worth = !b.alive ? g.game.state.score - s0 : null;
+      }
+      const s = await h.play(dir, { seconds: 30 });
+      const e = noErrors(s);
+      return ok(!e && atThree.length >= 1 && early.length === 0 && worth !== null && worth >= 10, e ?? `bosses (hp ≥ 10) before wave 3: ${early.length}, at wave 3: ${atThree.length}, points for killing it: ${worth}`);
+    },
+  },
+  {
+    id: 'art-candy', role: 'game-art', fixture: 'mower',
+    prompt: 'Make it look like a candy world: a pastel palette, and the mower shaped like a gumdrop (a round, colorful sweet).',
+    async check(dir, h) {
+      const pf = await h.prefabs(dir); const style = JSON.parse(h.file(dir, 'style.json'));
+      const pastel = style.palette.filter((c) => { const x = hue(c); return x.l >= 0.6 && x.l <= 0.92 && x.s >= 0.3; }).length;
+      const parts = pf.player?.parts ?? [pf.player ?? {}];
+      const vol = (p) => (p.size ?? [1, 1, 1]).reduce((a, b) => a * b, 1) * ((p.size ?? []).length === 1 ? (p.size[0] ** 2) : 1);
+      const body = [...parts].sort((a, b) => vol(b) - vol(a))[0] ?? {};
+      const round = ['sphere', 'capsule', 'cylinder', 'cone', 'torus'].includes(body.shape) ? 1 : 0;
+      const s = await h.play(dir, { seconds: 10 });
+      const e = noErrors(s);
+      return ok(!e && pastel >= 5 && round === 1, e ?? `pastel colors ${pastel}/8, the mower's main body is ${body.shape}`);
+    },
+  },
+  {
+    id: 'err-multi', role: 'game-errors', fixture: 'horde',
+    prep(dir) {
+      const edit = (rel, a, b) => { const p = join(dir, rel); writeFileSync(p, readFileSync(p, 'utf8').replace(a, b)); };
+      edit('systems/gameplay/waves.js', "g.spawn('zombie',", "g.spawn('zombi',");
+      edit('systems/gameplay/collect.js', 'g.state.hp + 0.25', 'g.state.hp + gem.data.heal.amount');
+      edit('systems/ui/hud.js', "g.hud.set('wave', g.state.wave);", "g.hud.set('wave', g.state.waves.toString());");
+    },
+    prompt: 'node $TABGAME/tools/play.mjs reports errors in this game. Fix them all so the game works as intended.',
+    async check(dir, h) {
+      const s = await h.play(dir, { seconds: 40 });
+      const e = noErrors(s);
+      return ok(!e && (s.events.kill ?? 0) > 5 && (s.events.gem ?? 0) > 0 && /wave: \d/.test(s.hud), e ?? `kills ${s.events.kill ?? 0}, gems ${s.events.gem ?? 0}, hud "${s.hud}"`);
+    },
+  },
+  {
+    id: 'master-trample', role: 'game-master', fixture: 'combined:plot+horde',
+    prompt: 'Zombies trample crops: a zombie that touches a crop destroys it. Show how many crops were lost on the HUD.',
+    async check(dir, h) {
+      const g = await h.open(dir);
+      g.game.tune.spawnEvery = 999; g.game.tune.fireEvery = 999;
+      g.game.world.all('enemy').forEach((z) => g.game.remove(z));
+      const crop = g.game.spawn('crop', { pos: [6, 0, 6] });
+      g.game.spawn('zombie', { pos: [6, 0, 6.2] });
+      g.game.run(1, h.bot('idle'));
+      const s = await h.play(dir, { seconds: 20 });
+      const e = noErrors(s);
+      const lost = /lost\w*:\s*([1-9]\d*)/i.test(g.hud());
+      return ok(!e && !crop.alive && lost, e ?? `crop destroyed: ${!crop.alive}; HUD "${g.hud()}"`);
+    },
+  },
+  {
+    id: 'master-new-plow', role: 'game-master', fixture: 'empty',
+    prompt: 'Make a new game in this folder: you drive a snowplow on a city grid, clearing snow piles, while cars drive back and forth along the streets. Hitting a car costs a life (3 lives). Clear all the snow to win.',
+    async check(dir, h) { return newGame(dir, h); },
+  },
+  {
+    id: 'master-new-rocks', role: 'game-master', fixture: 'empty',
+    prompt: 'Make a new game in this folder: a small spaceship in an asteroid field, seen from above. Asteroids drift; space fires forward; a hit asteroid splits into two smaller ones, and the smallest ones are destroyed. Score per asteroid hit; touching one costs health.',
+    async check(dir, h) { return newGame(dir, h); },
   },
 ];

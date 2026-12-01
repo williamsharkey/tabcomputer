@@ -86,13 +86,15 @@ for (const sc of SCENARIOS.filter((s) => !only || only.includes(s.id))) {
   const dir = join(work, sc.id);
   await makeFolder(sc, dir);
   const first = snapshot(dir, `${dir}.start`);
-  let session = null;
+  let session = null, sessionCost = 0;
   for (const [i, turn] of sc.turns.entries()) {
     if (i === 0) writeFileSync(join(dir, 'PROMPT.md'), promptFile(turn.say, sc.picks));
     const prev = snapshot(dir, `${dir}.before-${i + 1}`);
     // --dry: no model (the checks on the untouched folder must fail: a check that passes here checks nothing)
     const run = args.includes('--dry') ? { session: null, ms: 0, cost: 0, turns: 0, tokens: { in: 0, cacheWrite: 0, cacheRead: 0, out: 0 }, reply: '', error: null } : claude(dir, i === 0 ? firstMessage(turn.say, sc.picks) : turn.say, session);
     session = run.session;
+    // a resumed session reports its running total: this turn's cost is the difference
+    run.cost -= sessionCost; sessionCost += run.cost;
     let verdict;
     try { verdict = await turn.check(dir, h, { prev, first }); } catch (e) { verdict = { pass: false, detail: `check failed: ${String(e?.message ?? e).slice(0, 240)}` }; }
     let test;

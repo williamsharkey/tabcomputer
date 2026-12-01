@@ -69,9 +69,10 @@ file with a one-line `//` comment saying what it does (`game info` shows it).
   hints or touch handling yourself.
 - HUD: `g.hud.set('hp', 3)` shows `hp: 3` top left. Keep it to 4 short values (a phone is
   narrow). `g.hud.message('WAVE 2', 2, g.t)` for a moment.
-- `g.end('the reason')` ends the game. The studio shows the reason, the score, the best score
-  (kept for you in `g.saved.best`) and Play again (R on a keyboard). Don't draw a game-over
-  screen or write restart code.
+- `g.end('GAME OVER')` ends the game. The reason is the big headline, so write it as the
+  player should read it (`'GAME OVER'`, `'YOU WIN!'`, `'TIME UP'`); under it the studio shows
+  the score, the best score (kept for you in `g.saved.best`) and Play again (R on a keyboard).
+  Don't draw a game-over screen or write restart code.
 - `g.saved` is kept across restarts and reloads (best times, unlocked levels): plain values.
 - At the start the player sees itself and where to go (not a wall).
 

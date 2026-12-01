@@ -75,7 +75,7 @@ export async function installSkills(fs: FileSystem, dir: string): Promise<void> 
   }
   const md = join(dir, 'CLAUDE.md');
   if (!(await fs.exists(md))) {
-    await fs.writeFile(md, '# A tabgame game\n\nThis folder is a three.js game for tabcomputer\'s Game Studio. Read the `tabgame` skill before changing a file, and your role\'s skill (`game-master`, `game-gameplay`, `game-art`, `game-sound`, `game-music`, `game-level`, `game-ui`, `game-errors`, `game-watcher`). Test every change with `game test .`; it must exit 0. The running game updates by itself when you save a file; `game refresh` rebuilds the level when a change is too big for that.\n');
+    await fs.writeFile(md, '# A tabgame game\n\nThis folder is a three.js game for tabcomputer\'s Game Studio. Read the `tabgame` skill before changing a file, and your role\'s skill (`game-master`, `game-gameplay`, `game-art`, `game-sound`, `game-music`, `game-level`, `game-ui`, `game-errors`, `game-watcher`). PROMPT.md, when there is one, is what the player asked for. Test every change with `game test .`; it must exit 0. The running game updates by itself when you save a file; `game refresh` rebuilds the level when a change is too big for that.\n');
   }
 }
 

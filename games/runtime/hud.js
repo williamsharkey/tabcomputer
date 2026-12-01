@@ -12,7 +12,7 @@ export class Hud {
       parent.appendChild(this.el);
       this.msgEl = doc.createElement('div');
       this.msgEl.className = 'tg-msg';
-      this.msgEl.setAttribute('style', 'position:absolute;left:0;right:0;top:40%;text-align:center;font:700 28px system-ui,sans-serif;color:#fff;text-shadow:0 2px 4px #000;pointer-events:none');
+      this.msgEl.setAttribute('style', 'position:absolute;left:0;right:0;top:40%;text-align:center;font:700 28px system-ui,sans-serif;color:#fff;text-shadow:0 2px 4px #000;pointer-events:none;white-space:pre-line');
       parent.appendChild(this.msgEl);
     }
   }

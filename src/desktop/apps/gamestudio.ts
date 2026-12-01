@@ -3,7 +3,8 @@
  *   Wall:  the presets, all running, one WebGL context. Hover plays one; click picks
  *          up to three (the first is the base); a prompt and Go makes the game.
  *   Play:  the game in this window. Saving any of its files updates it while it runs.
- *          ` opens the agents over it (one terminal per role, Claude Code on the page);
+ *          ` opens the agents beside it (one terminal per role, Claude Code on the page);
+ *          a prompt waits until Claude is ready (signed in, at its input) and is saved as PROMPT.md;
  *          the Signals drawer shows errors (compressed) and watches.
  *   Tiles: 4 to 16 variants of the game; promote, trash or pin; a direction; next batch.
  */
@@ -14,7 +15,22 @@ import { terminalTheme } from '../terminal-app';
 import * as S from '../../gamestudio/studio';
 
 const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'game';
+/** A folder name from a prompt: its first few meaningful words ("you are an underground miner…" → "underground-miner") */
+const FILLER = new Set(['a', 'an', 'the', 'you', 'are', 'i', 'im', 'want', 'make', 'me', 'game', 'where', 'of', 'in', 'to', 'is', 'it', 'with', 'and', 'that', 'who', 'your', 'be', 'like', 'please', 'create', 'build', 'lets', 'let', 'for', 'on', 'at', 'by', 'from']);
+const slug = (s: string) => {
+  const words = s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w && !FILLER.has(w));
+  let out = '';
+  for (const w of words) { if ((out ? out.length + 1 : 0) + w.length > 28) break; out = out ? `${out}-${w}` : w; if (out.split('-').length >= 4) break; }
+  return out || 'game';
+};
+/** Claude Code's screens, read from the terminal's text (2.1.x) */
+const CLAUDE_SIGNIN = /Select login method|Paste code here|Opening browser to sign in|Browser didn't open/i;
+/** First-run screens with nothing to decide (the text style's default, "Login successful", security notes, trusting the game's own folder): Enter, once each */
+const CLAUDE_ONWARD: Array<[string, RegExp]> = [['theme', /Choose the text style/i], ['login-ok', /Login successful/i], ['security', /Security notes/i], ['trust', /Quick safety check|trust this folder|Do you trust the files/i]];
+const CLAUDE_WORKING = /esc to interrupt/i;
+const CLAUDE_READY = /\? for shortcuts|^[\s│|]*❯[\s│|]*$/m;
+/** Full screen: the studio over the menu bar and dock (tabcomputer.com); "Desktop" shows the computer behind it */
+const FULL_CSS = '.sd-win.gs-full{position:fixed!important;inset:0!important;width:auto!important;height:auto!important;z-index:100001!important;border-radius:0!important;box-shadow:none!important}.sd-win.gs-full>.sd-titlebar,.sd-win.gs-full>.sd-resize{display:none!important}.sd-win.gs-full .sd-body{border-radius:0!important}';
 const ROLE_FILES: Record<string, string> = {
   master: 'the whole game', gameplay: 'systems/move, systems/gameplay, tunables', art: 'prefabs.js, style.json', sound: 'sfx.js', music: 'music.js',
   level: 'setup.js', ui: 'systems/ui', errors: 'fixes and signals.json filters', watcher: 'signals.json watches',
@@ -37,24 +53,29 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
       </div>
       <b class="gs-title" style="margin-left:6px"></b>
       <span class="gs-badge sd-small" style="opacity:.75"></span>
+      <span class="gs-status sd-small" style="display:none;padding:2px 8px;border-radius:10px;background:rgba(126,240,193,.16);cursor:pointer" title="Show the agents"></span>
       <span style="flex:1"></span>
       <button class="sd-btn" data-act="refresh" title="Rebuild the level, keep the player and score">⟳ Refresh Scene</button>
       <button class="sd-btn" data-act="pause">⏸</button>
       <button class="sd-btn" data-act="agents" title="Agents over the game (\`)">Agents \`</button>
       <button class="sd-btn" data-act="signals">Signals <span class="gs-sigcount"></span></button>
       <button class="sd-btn" data-act="publish" title="GitHub repository + Pages">Publish</button>
+      <button class="sd-btn" data-act="full"></button>
     </div>
-    <div class="gs-main" style="position:relative;flex:1;min-height:0;background:#101118;color:#e8e9f0">
+    <div class="gs-main" style="display:flex;flex:1;min-height:0;background:#101118;color:#e8e9f0">
+     <div class="gs-game" style="position:relative;flex:1;min-width:0">
       <canvas class="gs-canvas" style="position:absolute;inset:0;width:100%;height:100%;display:block"></canvas>
       <div class="gs-huds" style="position:absolute;inset:0;pointer-events:none"></div>
       <div class="gs-tilebar" style="position:absolute;inset:0;pointer-events:none"></div>
-      <div class="gs-overlay" style="position:absolute;left:0;right:0;bottom:0;height:62%;display:none;flex-direction:column;background:rgba(16,17,24,.78);backdrop-filter:blur(2px);border-top:1px solid #333">
-        <div class="gs-roles" style="display:flex;gap:2px;padding:4px 6px;flex-wrap:wrap"></div>
-        <div class="gs-terms" style="position:relative;flex:1;min-height:0"></div>
-      </div>
       <div class="gs-signals" style="position:absolute;top:0;right:0;bottom:0;width:min(440px,60%);display:none;flex-direction:column;background:rgba(16,17,24,.92);border-left:1px solid #333;font:12px/1.45 ui-monospace,monospace">
         <div style="display:flex;gap:6px;padding:6px;align-items:center"><b>Signals</b><span style="flex:1"></span><button class="sd-btn" data-act="send-errors">Send errors to the Errors agent</button></div>
         <div class="gs-siglist" style="flex:1;overflow:auto;padding:0 8px 8px;white-space:pre-wrap"></div>
+      </div>
+     </div>
+      <div class="gs-overlay" style="display:none;flex-direction:column;width:min(620px,46%);min-width:300px;background:#14151d;border-left:1px solid #333">
+        <div style="display:flex;gap:6px;align-items:center;padding:6px 8px 2px"><b class="gs-agenthead" style="flex:1;font-size:12px;opacity:.9"></b><button class="sd-btn" data-act="agents" title="Hide (\`)" style="padding:1px 8px;font-size:12px;background:rgba(255,255,255,.12);color:#e8e9f0;border-color:rgba(255,255,255,.2)">Hide</button></div>
+        <div class="gs-roles" style="display:flex;gap:2px;padding:4px 6px;flex-wrap:wrap"></div>
+        <div class="gs-terms" style="position:relative;flex:1;min-height:0"></div>
       </div>
     </div>
     <div class="gs-promptbar" style="display:flex;gap:6px;padding:6px;align-items:center;border-top:1px solid rgba(128,128,128,.25)">
@@ -63,21 +84,17 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
       <select class="gs-size" title="Tiles" style="display:none"><option>4</option><option>6</option><option selected>8</option><option>12</option><option>16</option></select>
       <button class="sd-btn" data-act="go">Go</button>
     </div>`;
-  // tabcomputer.com is the Game Studio now; the desktop moved to os.tabcomputer.com, whose storage is its own
-  if (/^(www\.)?tabcomputer\.com$/.test(location.hostname)) {
-    let seen = false;
-    try { seen = !!localStorage.getItem('gamestudio-os-note'); } catch { /* private window */ }
-    if (!seen) {
-      const note = document.createElement('div');
-      note.className = 'sd-small';
-      note.style.cssText = 'padding:6px 10px;display:flex;gap:8px;align-items:center;border-bottom:1px solid rgba(128,128,128,.25)';
-      note.innerHTML = `<span style="flex:1">tabcomputer.com opens the Game Studio now. Your files and the whole desktop are still here, behind this window (the dock). <a href="https://os.tabcomputer.com/" target="_blank" rel="noopener">os.tabcomputer.com</a> is the desktop on its own; it keeps its own files, separate from this page's.</span><button class="sd-btn" data-act="note-ok">OK</button>`;
-      note.querySelector('button')!.addEventListener('click', () => { note.remove(); try { localStorage.setItem('gamestudio-os-note', '1'); } catch { /* ignore */ } });
-      root.prepend(note);
-    }
-  }
   const win = wm.createWindow({ appId: 'gamestudio', title: 'Game Studio', width: Math.min(1100, wa.width - 40), height: Math.min(720, wa.height - 40), content: { kind: 'dom', element: root } });
   const $ = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector(sel) as T;
+  if (!document.getElementById('gs-full-css')) { const st = document.createElement('style'); st.id = 'gs-full-css'; st.textContent = FULL_CSS; document.head.appendChild(st); }
+  const setFull = (on: boolean, init = false) => {
+    win.element.classList.toggle('gs-full', on);
+    const b = $('[data-act=full]');
+    b.textContent = on ? 'Desktop' : '⛶ Full screen';
+    b.title = on ? 'Show the desktop behind the studio: your files, a terminal, other apps (os.tabcomputer.com is the desktop on its own)' : 'The studio over the whole page';
+    if (!on && !init && win.state !== 'maximized') win.maximize();
+  };
+  setFull(args.full === true, true);
   const canvas = $<HTMLCanvasElement>('.gs-canvas');
   const huds = $('.gs-huds');
   const tilebar = $('.gs-tilebar');
@@ -94,6 +111,12 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
   let wallGames: Array<{ id: string; title: string; goal: string; game: any }> = [];
   let tiles: Array<{ id: string; dir: string; game: any; pinned?: boolean; promoted?: boolean; trashed?: boolean; changes?: string[] }> = [];
   let generation = 0;
+  /** Bumped by each wall/tiles load: a load that was overtaken (mode changed) drops its games */
+  let loadRun = 0;
+  /** Names for reserved spots still loading */
+  let slotTitles: string[] = [];
+  /** Shaders compiled off the frame (KHR_parallel_shader_compile) before a game shows, so its first frame doesn't stall the others */
+  const prepare = async (game: any) => { try { await stage.renderer.compileAsync(game.view.scene, game.view.camera); } catch { /* drawn anyway */ } };
   /** Go → playing: shown for a few seconds */
   let started: { ms: number; at: number } | null = null;
 
@@ -105,9 +128,10 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
   const typing = (e: Event) => { const t = e.target as HTMLElement; return t?.closest?.('input,textarea,select,.gs-terms') != null; };
   const activeGame = () => stage.tiles[stage.active]?.game ?? session?.game ?? null;
   root.addEventListener('keydown', (e) => {
+    if (typing(e)) return;
     if (e.key === '`') { e.preventDefault(); toggleOverlay(); return; }
-    if (typing(e) || overlay.style.display === 'flex') return;
     const g = activeGame(); if (!g) return;
+    if (e.code === 'KeyR' && g.over) { g.restart(); return; }
     g.input.down.add(e.code);
     if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
   });
@@ -133,9 +157,20 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
   function drawHud() {
     // each tile's HUD as text over its corner; the edit badge
     const n = stage.tiles.length;
-    if (huds.childElementCount !== n) { huds.innerHTML = ''; for (let i = 0; i < n; i++) { const d = document.createElement('div'); d.style.cssText = 'position:absolute;font:600 12px system-ui;color:#fff;text-shadow:0 1px 2px #000;white-space:pre-wrap;padding:4px 6px'; huds.appendChild(d); } }
+    const spots = Math.max(n, stage.slots);
+    if (huds.childElementCount !== spots) { huds.innerHTML = ''; for (let i = 0; i < spots; i++) { const d = document.createElement('div'); d.style.cssText = 'position:absolute;font:600 12px system-ui;color:#fff;text-shadow:0 1px 2px #000;white-space:pre-wrap;padding:4px 6px'; huds.appendChild(d); } }
+    // spots still loading: their name, dimmed, where the game will appear
+    const filled = new Set(stage.tiles.map((t: any) => t.slot));
+    for (let k = 0, j = n; k < stage.slots && j < spots; k++) {
+      if (filled.has(k)) continue;
+      const d = huds.children[j++] as HTMLElement; const r = stage.rects[k]; if (!r) continue;
+      d.style.left = `${r.x}px`; d.style.top = `${r.y}px`; d.style.outline = 'none'; d.style.opacity = '.45';
+      const text = `${slotTitles[k] ?? ''} …`;
+      if (d.textContent !== text) d.textContent = text;
+    }
     stage.tiles.forEach((t: any, i: number) => {
       const d = huds.children[i] as HTMLElement;
+      d.style.opacity = '1';
       d.style.left = `${t.rect.x}px`; d.style.top = `${t.rect.y}px`; d.style.maxWidth = `${Math.max(40, t.rect.w - 12)}px`; d.style.overflow = 'hidden';
       const label = mode === 'wall' ? `${wallGames[i]?.title ?? ''}${picks.includes(i) ? `  ✓ ${picks.indexOf(i) === 0 ? 'base' : 'pick'}` : ''}\n` : mode === 'tiles' ? `${tiles[i]?.id ?? ''}${tiles[i]?.pinned ? ' 📌' : ''}${tiles[i]?.promoted ? ' ★' : ''}\n` : '';
       const vals = Object.entries(t.game.hud.values).map(([k, v]) => `${k}: ${typeof v === 'number' ? Math.round((v as number) * 10) / 10 : v}`).join('  ');
@@ -160,7 +195,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
 
   function clearStage() {
     for (const t of stage.tiles) t.game.audio.muted = true;
-    stage.clear(); huds.innerHTML = ''; tilebar.innerHTML = ''; stage.active = 0;
+    stage.clear(); huds.innerHTML = ''; tilebar.innerHTML = ''; stage.active = 0; slotTitles = []; loadRun++;
   }
 
   // ── Wall ──
@@ -169,19 +204,45 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     $('.gs-title').textContent = 'Pick games to start from';
     badge.textContent = 'loading presets…';
     const list = await S.presets();
+    const run = ++loadRun;
     wallGames = [];
-    for (const p of list) {
-      const base = `${S.SITE_GAMES}/presets/${p.id}/`;
-      const io = { read: async (rel: string) => { const r = await fetch(base + rel); if (!r.ok) throw new Error(`${rel}: ${r.status}`); return r.text(); }, load: (rel: string, v: number) => import(/* @vite-ignore */ `${base}${rel}?v=${v}`) };
+    // every spot is reserved before anything loads; all files download in parallel, but games are
+    // built one per frame (and their shaders compiled off the frame), so no frame carries more than one
+    stage.reserve(list.length);
+    slotTitles = list.map((p) => p.title);
+    const texts = new Map<string, Promise<string>>();
+    const get = (id: string, rel: string) => {
+      const k = `${id}/${rel}`;
+      if (!texts.has(k)) texts.set(k, fetch(`${S.SITE_GAMES}/presets/${k}`).then((r) => { if (!r.ok) throw new Error(`${k}: ${r.status}`); return r.text(); }));
+      return texts.get(k)!;
+    };
+    for (const p of list) for (const rel of p.files) get(p.id, rel).catch(() => {});
+    const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+    const shown: Promise<void>[] = [];
+    for (const [slot, p] of list.entries()) {
+      await frame();
+      if (run !== loadRun) return;
+      const io = {
+        read: (rel: string) => get(p.id, rel),
+        load: async (rel: string, v: number) => {
+          const url = URL.createObjectURL(new Blob([`${await get(p.id, rel)}\n//# sourceURL=${S.SITE_GAMES}/presets/${p.id}/${rel}?v=${v}\n`], { type: 'text/javascript' }));
+          try { return await import(/* @vite-ignore */ url); } finally { URL.revokeObjectURL(url); }
+        },
+      };
       try {
-        const { game } = await S.TG.loadGame(io, { view: stage.makeView(), seed: wallGames.length + 1 });
+        const { game } = await S.TG.loadGame(io, { view: stage.makeView(), seed: slot + 1 });
         const bot = S.TG.botFor(...(String(game.manifest.bot ?? 'auto').split(':').map((x, i) => (i ? { tag: x } : x)) as [string, any]));
         game.opts.beforeStep = (g: any) => { if (stage.tiles[stage.active]?.game !== g) bot(g); };
-        stage.add(game);
-        wallGames.push({ id: p.id, title: p.title, goal: p.goal, game });
+        shown.push(prepare(game).then(() => {
+          if (run !== loadRun) return;
+          stage.add(game, { slot });
+          wallGames.push({ id: p.id, title: p.title, goal: p.goal, game });
+          badge.textContent = `loading ${wallGames.length}/${list.length}…`;
+        }));
       } catch (e) { console.warn('[gamestudio] preset', p.id, e); }
     }
-    stage.layout();
+    await Promise.all(shown);
+    if (run !== loadRun) return;
     badge.textContent = `${wallGames.length} games, one WebGL context · hover to play, click to pick`;
     showPicks();
   }
@@ -205,9 +266,11 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     const ms = Math.round(performance.now() - t0);
     started = { ms, at: performance.now() };
     root.dataset.startMs = String(ms);
-    if (prompt.value.trim()) {
+    const want = prompt.value.trim().replace(/\s+/g, ' ');
+    if (want) {
+      await fs.writeFile(`${dir}/PROMPT.md`, `# What the player asked for\n\n${want}\n\nStarted from the ${ids.join(' + ')} preset${ids.length > 1 ? 's, already combined in this folder' : ''}.\n`);
       toggleOverlay(true);
-      agent('master', `${prompt.value.trim()}\n\n(Picked presets: ${ids.join(', ')}${ids.length > 1 ? '; they are already combined in this folder' : ''}. Read the game-master skill, make the game match the prompt, and test with game test .)`);
+      agent('master', `Make this game: ${want} (also in PROMPT.md). It starts from the ${ids.join(' + ')} preset${ids.length > 1 ? 's, already combined here' : ''} and is running in the studio right now; each file you save updates it live. Read the game-master skill first, change the game step by step so it plays as asked, and test each step with game test .`);
     }
     prompt.value = '';
   }
@@ -267,12 +330,12 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
   }
   async function layoutTiles() {
     clearStage();
-    for (const t of tiles) {
-      const { game } = await S.TG.loadGame(S.tabIO(fs, t.dir), { view: stage.makeView(), seed: 1 });
-      t.game = game;
-      stage.add(game);
-    }
-    stage.layout();
+    const run = loadRun;
+    stage.reserve(tiles.length);
+    slotTitles = tiles.map((t) => t.id);
+    const games = await Promise.all(tiles.map(async (t) => { const { game } = await S.TG.loadGame(S.tabIO(fs, t.dir), { view: stage.makeView(), seed: 1 }); await prepare(game); return game; }));
+    if (run !== loadRun) return;
+    tiles.forEach((t, i) => { t.game = games[i]; stage.add(games[i], { slot: i }); });
     placeTileBar();
     showPicks();
     badge.textContent = `${tiles.length} variants · ${stage.frameTime()} ms/frame`;
@@ -297,7 +360,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     });
   }
   root.addEventListener('keydown', (e) => {
-    if (mode !== 'tiles' || typing(e) || overlay.style.display === 'flex') return;
+    if (mode !== 'tiles' || typing(e)) return;
     const tile = tiles[stage.active]; if (!tile) return;
     if (e.key === 'p' || e.key === 'P') tile.promoted = !tile.promoted;
     else if (e.key === 'x' || e.key === 'X') tile.trashed = true;
@@ -307,7 +370,8 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
   });
 
   // ── agents over the game ──
-  const terms = new Map<string, { pane: HTMLElement; term: ShiroTerminal; tab: HTMLButtonElement; used: number }>();
+  type Agent = { pane: HTMLElement; term: ShiroTerminal; tab: HTMLButtonElement; used: number; queue: string[]; phase: 'starting' | 'signin' | 'ready' | 'working'; sentAt: number; onward: Set<string>; asked: boolean };
+  const terms = new Map<string, Agent>();
   const rolesBar = $('.gs-roles');
   for (const role of S.ROLES) {
     const tab = document.createElement('button');
@@ -321,6 +385,59 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     overlay.style.display = show ? 'flex' : 'none';
     if (show && !terms.size) agent('master');
     if (show) [...terms.values()].sort((a, b) => b.used - a.used)[0]?.term.term.focus(); else root.focus();
+    requestAnimationFrame(() => { stage.layout(); placeTileBar(); });
+  }
+  /** Give an agent a message: typed in once Claude is at its input (not over the sign-in or a running turn) */
+  function send(role: string, text: string) {
+    agent(role);
+    const t = terms.get(role); if (!t) return;
+    t.queue.push(text.replace(/\s+/g, ' ').trim());
+    pump();
+  }
+  function screen(t: Agent): string {
+    const x = t.term.term as any; const b = x.buffer.active; let out = '';
+    for (let i = 0; i < x.rows; i++) out += (b.getLine(b.viewportY + i)?.translateToString(true) ?? '') + '\n';
+    return out;
+  }
+  /** Each agent's phase from its screen; queued messages go in when it's ready; the toolbar says what's happening */
+  function pump() {
+    const now = Date.now();
+    for (const t of terms.values()) {
+      const text = screen(t);
+      const onward = CLAUDE_ONWARD.find(([k, re]) => re.test(text) && !t.onward.has(k));
+      if (onward) { t.onward.add(onward[0]); t.term.injectInput('\r'); t.phase = 'starting'; continue; }
+      if (CLAUDE_SIGNIN.test(text)) t.phase = 'signin';
+      else if (CLAUDE_WORKING.test(text)) t.phase = 'working';
+      else if (CLAUDE_READY.test(text)) t.phase = now - t.sentAt < 4000 ? 'working' : 'ready';
+      else if (t.phase === 'signin') t.phase = 'starting';
+      if (t.phase === 'ready' && t.queue.length) {
+        const msg = t.queue.shift()!;
+        t.term.injectInput(msg);
+        // Enter on its own, so a long message isn't taken as a paste with a newline in it
+        setTimeout(() => t.term.injectInput('\r'), 250);
+        t.sentAt = now; t.asked = true; t.phase = 'working';
+      }
+    }
+    showStatus();
+  }
+  const pumpTimer = setInterval(pump, 500);
+  function showStatus() {
+    const el = $('.gs-status');
+    const [role, t] = [...terms.entries()].sort((a, b) => b[1].used - a[1].used)[0] ?? [];
+    if (!t) { el.style.display = 'none'; return; }
+    const edits = session?.edits.length ?? 0;
+    const busy = [...terms.entries()].filter(([, x]) => x.phase === 'working').map(([r]) => r);
+    const txt = t.phase === 'signin' ? `Sign in to Claude in the panel${overlay.style.display === 'flex' ? ' →' : ' (click)'}`
+      : t.phase === 'starting' ? `Claude (${role}) is starting…${t.queue.length ? ' your prompt goes in when it is ready' : ''}`
+      : busy.length ? `Claude (${busy.join(', ')}) is working${edits ? ` · ${edits} live edit${edits === 1 ? '' : 's'}` : '…'}`
+      : t.asked ? `Claude is done${edits ? ` · ${edits} live edit${edits === 1 ? '' : 's'}` : ''} · type to it, or play`
+      : `Claude (${role}) is ready`;
+    el.style.display = '';
+    el.style.background = t.phase === 'signin' ? 'rgba(255,190,90,.28)' : busy.length ? 'rgba(126,180,255,.22)' : 'rgba(126,240,193,.16)';
+    if (el.textContent !== txt) el.textContent = txt;
+    const head = $('.gs-agenthead');
+    const h = t.phase === 'signin' ? 'Sign in below; your prompt is kept and goes in after.' : `Claude Code · ${role} · ${session?.dir.replace(home, '~') ?? ''}`;
+    if (head.textContent !== h) head.textContent = h;
   }
   function agent(role: string, firstPrompt?: string) {
     if (!session) { badge.textContent = 'open a game first'; return; }
@@ -341,16 +458,17 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
       shell.setTerminal(term);
       try { term.term.options.theme = { ...terminalTheme('dark'), background: '#00000000' }; term.term.options.allowTransparency = true; } catch { /* older xterm */ }
       const tab = [...rolesBar.children].find((b) => b.textContent === role) as HTMLButtonElement;
-      t = { pane, term, tab, used: Date.now() };
+      t = { pane, term, tab, used: Date.now(), queue: firstPrompt ? [firstPrompt.replace(/\s+/g, ' ').trim()] : [], phase: 'starting', sentAt: 0, onward: new Set(), asked: false };
       terms.set(role, t);
       const sys = `You are the ${role} agent of this tabgame game. Use the tabgame skill and the game-${role} skill. You own: ${ROLE_FILES[role]}. Test every change with: game test .`;
-      const p = firstPrompt ? ` ${JSON.stringify(firstPrompt)}` : '';
       term.startPane();
-      term.injectInput(`claude --append-system-prompt ${JSON.stringify(sys)}${p}\r`);
+      // the first message waits in the queue (a sign-in on first use would swallow a prompt given on the command line)
+      term.injectInput(`claude --append-system-prompt ${JSON.stringify(sys)}\r`);
     }
     for (const [r, x] of terms) { x.pane.style.display = r === role ? 'block' : 'none'; x.tab.style.opacity = r === role ? '1' : '.85'; }
     t.used = Date.now();
     t.term.term.focus();
+    showStatus();
   }
 
   // ── signals ──
@@ -387,13 +505,14 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
         if (!session) break;
         const lines = session.signals.filter((l) => l.startsWith('errors:')).slice(-12).join('\n');
         if (!lines) { addSignal('agents', 'no errors to send'); break; }
-        toggleOverlay(true); agent('errors');
-        terms.get('errors')?.term.injectInput(`These errors came from the running game (compressed: one line per kind). Fix them, or filter known noise in signals.json:\n${lines}\r`);
+        toggleOverlay(true);
+        send('errors', `These errors came from the running game (compressed: one line per kind). Fix them, or filter known noise in signals.json: ${lines.split('\n').join(' | ')}`);
         break;
       }
-      case 'publish': if (session) { toggleOverlay(true); agent('master'); terms.get('master')?.term.injectInput('Run `game publish` in this folder and tell me the GitHub Pages address.\r'); } break;
+      case 'publish': if (session) { toggleOverlay(true); send('master', 'Run `game publish` in this folder and tell me the GitHub Pages address.'); } break;
+      case 'full': setFull(!win.element.classList.contains('gs-full')); break;
       case 'go': {
-        if (mode === 'play' && prompt.value.trim()) { toggleOverlay(true); agent('master'); terms.get('master')?.term.injectInput(`${prompt.value.trim()}\r`); prompt.value = ''; }
+        if (mode === 'play' && prompt.value.trim()) { toggleOverlay(true); send('master', prompt.value); prompt.value = ''; }
         else await go().catch((err) => { badge.textContent = `could not start: ${err?.message ?? err}`; console.error('[gamestudio] go', err); });
         break;
       }
@@ -401,7 +520,11 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
   });
   prompt.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ($('[data-act=go]') as HTMLButtonElement).click(); } });
 
+  $('.gs-status').addEventListener('click', () => toggleOverlay(true));
+  // for tests and the console: what the stage holds
+  (root as any).__studio = { stage, get session() { return session; }, get mode() { return mode; } };
   win.on('close', () => {
+    clearInterval(pumpTimer);
     stage.stop(); ro.disconnect();
     for (const t of terms.values()) { try { t.term.dispose(); } catch { /* gone */ } }
     if (session) S.closeSession(session);

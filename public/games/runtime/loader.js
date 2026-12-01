@@ -5,7 +5,7 @@
 import { Game } from './game.js';
 
 /** The files of a game folder, as game.json names them (defaults in brackets). */
-export const FILES = { prefabs: 'prefabs.js', setup: 'setup.js', sfx: 'sfx.js', music: 'music.js', style: 'style.json' };
+export const FILES = { prefabs: 'prefabs.js', setup: 'setup.js', sfx: 'sfx.js', music: 'music.js', style: 'style.json', signals: 'signals.json' };
 
 /**
  * io: { read(rel) → text (throws when missing), load(rel, version) → module namespace }
@@ -33,6 +33,7 @@ export async function loadGame(io, opts = {}) {
   };
   for (const rel of manifest.systems ?? []) modules.systems.push([rel, systemOf(await imp(rel), rel)]);
   const game = new Game(manifest, modules, opts);
+  applySignals(game, JSON.parse((await tryRead(file('signals'))) ?? '{}'));
 
   /** One changed file into the running game: the lightest update that works, else Refresh Scene. */
   async function update(rel) {
@@ -53,6 +54,7 @@ export async function loadGame(io, opts = {}) {
         return out.at(-1) ?? { level: 'manifest', ms: 0 };
       }
       if (rel === file('style')) return game.setStyle(JSON.parse(await io.read(rel)));
+      if (rel === file('signals')) { const spec = JSON.parse(await io.read(rel)); return game.timed('signals', () => applySignals(game, spec)); }
       if (rel === file('prefabs')) return game.setPrefabs((await imp(rel)).default ?? {});
       if (rel === file('setup')) return game.setSetup((await imp(rel)).default ?? (() => {}));
       if (rel === file('sfx')) return game.setSfx((await imp(rel)).default ?? {});
@@ -65,6 +67,35 @@ export async function loadGame(io, opts = {}) {
     }
   }
   return { game, update, manifest };
+}
+
+/**
+ * signals.json: what the watcher and error agents ask for.
+ *   { "watches": [{ "id": "low-hp", "read": "state.hp", "when": "< 3", "on": "edge", "note": "..." },
+ *                 { "id": "crowd", "read": "count:enemy", "when": "> 20" }],
+ *     "filters": [{ "id": "deprecations", "match": { "template": "deprecated" }, "action": "count" }] }
+ * read: state.NAME, tune.NAME, count:TAG, player.x|y|z, t. when: "< N", "> N", "== N", "!= N", or absent (the value itself).
+ */
+export function applySignals(game, spec = {}) {
+  const ops = { '<': (a, b) => a < b, '>': (a, b) => a > b, '<=': (a, b) => a <= b, '>=': (a, b) => a >= b, '==': (a, b) => a == b, '!=': (a, b) => a != b };
+  const reader = (r) => {
+    const s = String(r);
+    if (s.startsWith('state.')) return () => s.slice(6).split('.').reduce((o, k) => o?.[k], game.state);
+    if (s.startsWith('tune.')) return () => game.tune[s.slice(5)];
+    if (s.startsWith('count:')) return () => game.count(s.slice(6));
+    if (/^player\.[xyz]$/.test(s)) return () => game.player?.pos[s.slice(7)] ?? null;
+    if (s === 't') return () => game.t;
+    throw new Error(`signals.json read "${s}": use state.NAME, tune.NAME, count:TAG, player.x|y|z or t`);
+  };
+  for (const id of [...game.signals.watches.keys()]) game.signals.unwatch(id);
+  for (const w of spec.watches ?? []) {
+    const m = /^\s*(<=|>=|==|!=|<|>)\s*(-?[\d.]+)\s*$/.exec(w.when ?? '');
+    if (w.when && !m) throw new Error(`signals.json watch ${w.id} when "${w.when}": like "< 3" or "> 20"`);
+    game.signals.watch({ id: w.id, read: reader(w.read), on: w.on ?? 'edge', every: w.every, eps: w.eps, note: w.note, cooldown: w.cooldown, when: m ? (v) => ops[m[1]](v, Number(m[2])) : undefined });
+  }
+  for (const f of game.signals.filters.filter((f) => f.fromFile)) game.signals.removeFilter(f.id);
+  for (const f of spec.filters ?? []) game.signals.addFilter({ ...f, fromFile: true });
+  return { watches: (spec.watches ?? []).length, filters: (spec.filters ?? []).length };
 }
 
 export function systemOf(ns, rel) {

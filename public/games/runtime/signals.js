@@ -148,7 +148,8 @@ export class Signals {
       let v;
       try { v = w.read(); } catch (e) { this.report({ kind: 'error', message: `watch ${w.id}: ${e.message}`, stack: e.stack }); continue; }
       let fire = false;
-      if (w.on === 'edge') { const c = !!(w.when ? w.when(v, w.prev) : v); fire = c && !w.cond; w.cond = c; }
+      // an edge watch re-arms only after its cooldown (default 5 s), so a value hovering at the line doesn't flap
+      if (w.on === 'edge') { const c = !!(w.when ? w.when(v, w.prev) : v); fire = c && !w.cond && t - w.lastFire >= (w.cooldown ?? 5); w.cond = c; }
       else if (w.on === 'change') fire = w.prev === undefined ? false : (typeof v === 'number' ? Math.abs(v - w.prev) > w.eps : JSON.stringify(v) !== JSON.stringify(w.prev));
       else if (w.on === 'every') fire = t - w.lastFire >= (w.every ?? 1);
       if (fire) { w.lastFire = t; this.pendingWatch.push(`[watch ${w.id}] ${w.note ? w.note + ' ' : ''}= ${JSON.stringify(v)} at t=${t.toFixed(1)}s`); }

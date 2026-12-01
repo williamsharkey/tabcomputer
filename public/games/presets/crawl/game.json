@@ -1,0 +1,20 @@
+{
+  "id": "crawl",
+  "title": "Crawl",
+  "goal": "Find the keys, unlock the doors and reach the glowing exit. Left/right turn, up/down walk.",
+  "tags": ["dungeon", "first-person", "keys", "maze"],
+  "camera": { "rig": "fps", "target": "player", "height": 1.4 },
+  "inputs": { "move": "wasd|arrows" },
+  "tunables": { "walkSpeed": 3.5, "turnSpeed": 2.2, "cell": 2, "coinPoints": 1, "exitPoints": 10 },
+  "state": { "score": 0, "keys": 0 },
+  "sky": 5,
+  "bot": "wander",
+  "systems": [
+    "systems/move/tank.js",
+    "systems/gameplay/walls.js",
+    "systems/gameplay/pickup.js",
+    "systems/gameplay/doors.js",
+    "systems/gameplay/exit.js",
+    "systems/ui/hud.js"
+  ]
+}

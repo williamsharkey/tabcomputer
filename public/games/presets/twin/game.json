@@ -1,0 +1,21 @@
+{
+  "id": "twin",
+  "title": "Twin",
+  "goal": "Move with WASD, shoot with the arrow keys (or space to shoot where you face). Survive the drones.",
+  "tags": ["shooter", "twin-stick", "arena", "top-down"],
+  "camera": { "rig": "follow", "target": "player", "height": 18, "distance": 8 },
+  "inputs": { "move": "wasd", "aim": "arrows", "fire": "space" },
+  "tunables": { "speed": 6, "fireEvery": 0.15, "bulletSpeed": 22, "bulletLife": 1.2, "enemySpeed": 2.5, "spawnEvery": 1.5, "touchDamage": 2, "hp": 10, "arena": 16 },
+  "state": { "score": 0, "hp": 10 },
+  "sky": 5,
+  "bot": "seek:enemy",
+  "systems": [
+    "systems/move/strafe.js",
+    "systems/gameplay/spawn.js",
+    "systems/gameplay/chase.js",
+    "systems/gameplay/fire.js",
+    "systems/gameplay/bullets.js",
+    "systems/gameplay/hurt.js",
+    "systems/ui/hud.js"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "id": "hop",
+  "title": "Hop",
+  "goal": "Jump along the platforms, grab the coins and touch the flag. Spikes send you back.",
+  "tags": ["platformer", "jump", "coins", "side"],
+  "camera": { "rig": "side", "target": "player", "height": 3, "distance": 14 },
+  "inputs": { "move": "wasd|arrows", "jump": "space" },
+  "tunables": { "speed": 6, "jumpSpeed": 9, "gravity": 22, "lives": 5, "spikeHeight": 0.5, "knockback": 3, "coinPoints": 1, "flagPoints": 5 },
+  "state": { "score": 0, "lives": 5, "coins": 0 },
+  "sky": 7,
+  "bot": "auto",
+  "systems": [
+    "systems/gameplay/land.js",
+    "systems/move/run.js",
+    "systems/gameplay/coins.js",
+    "systems/gameplay/spikes.js",
+    "systems/gameplay/flag.js",
+    "systems/ui/hud.js"
+  ]
+}

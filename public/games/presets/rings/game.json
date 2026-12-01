@@ -1,0 +1,19 @@
+{
+  "id": "rings",
+  "title": "Rings",
+  "goal": "Glide forward and steer up, down, left and right through the rings. Each ring adds time.",
+  "tags": ["flying", "glider", "rings", "chase"],
+  "camera": { "rig": "chase", "target": "player", "height": 2, "distance": 7 },
+  "inputs": { "move": "wasd|arrows" },
+  "tunables": { "forwardSpeed": 16, "steerSpeed": 8, "climbSpeed": 6, "minHeight": 1, "maxHeight": 9, "side": 9, "ringEvery": 30, "ringRadius": 1.7, "ahead": 120, "time": 45, "ringTime": 3 },
+  "state": { "score": 0, "time": 45, "missed": 0, "distance": 0 },
+  "sky": 7,
+  "bot": "seek:pickup",
+  "systems": [
+    "systems/move/glide.js",
+    "systems/gameplay/spawn.js",
+    "systems/gameplay/rings.js",
+    "systems/gameplay/timer.js",
+    "systems/ui/hud.js"
+  ]
+}

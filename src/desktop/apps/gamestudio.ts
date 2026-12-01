@@ -232,7 +232,12 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
       try {
         const { game } = await S.TG.loadGame(io, { view: stage.makeView(), seed: slot + 1 });
         const bot = S.TG.botFor(...(String(game.manifest.bot ?? 'auto').split(':').map((x, i) => (i ? { tag: x } : x)) as [string, any]));
-        game.opts.beforeStep = (g: any) => { if (stage.tiles[stage.active]?.game !== g) bot(g); };
+        // the wall is to watch: a bot plays each game unless you hover it, and an ended game starts over after 3 s
+        let endedAt = -1;
+        game.opts.beforeStep = (g: any) => {
+          if (g.over) { if (endedAt < 0) endedAt = g.t; else if (g.t - endedAt > 3) { endedAt = -1; g.restart(); } return; }
+          if (stage.tiles[stage.active]?.game !== g) bot(g);
+        };
         shown.push(prepare(game).then(() => {
           if (run !== loadRun) return;
           stage.add(game, { slot });

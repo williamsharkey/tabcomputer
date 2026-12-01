@@ -35,5 +35,5 @@ means double the arena tunable and spread the existing layout's positions (multi
 
 ## Check
 
-`node $TABGAME/tools/play.mjs . --seconds 10 --bot idle`: the `entities:` line counts each
+`game test . --seconds 10 --bot idle`: the `entities:` line counts each
 prefab. Exit 0.

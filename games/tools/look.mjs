@@ -60,11 +60,14 @@ try {
     const img = await createImageBitmap(blob);
     const c = new OffscreenCanvas(64, 36); const x = c.getContext('2d'); x.drawImage(img, 0, 0, 64, 36);
     const d = x.getImageData(0, 0, 64, 36).data; const seen = new Set(); let lum = 0;
-    for (let i = 0; i < d.length; i += 4) { seen.add((d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | (d[i + 2] >> 4)); lum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; }
-    return { colors: seen.size, lum: Math.round(lum / (d.length / 4)) };
+    const count = new Map();
+    for (let i = 0; i < d.length; i += 4) { const k = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | (d[i + 2] >> 4); seen.add(k); count.set(k, (count.get(k) ?? 0) + 1); lum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; }
+    // flat: the share of the picture in its most common colour (a wall filling the view is nearly all of it)
+    return { colors: seen.size, lum: Math.round(lum / (d.length / 4)), flat: Math.round(100 * Math.max(...count.values()) / (d.length / 4)) };
   });
-  const playerAt = (page) => page.evaluate(() => window.__game?.player ? window.__game.player.pos.toArray() : null);
-  const moved = (a, b) => a && b && Math.hypot(a[0] - b[0], a[2] - b[2]) > 0.3;
+  // where the player is, which way it faces, and its own data (a turret's angle, a beam's reach)
+  const playerAt = (page) => page.evaluate(() => { const p = window.__game?.player; return p ? { pos: p.pos.toArray(), rot: p.rot.y, data: JSON.stringify(p.data) } : null; });
+  const moved = (a, b) => a && b && (Math.hypot(a.pos[0] - b.pos[0], a.pos[2] - b.pos[2]) > 0.3 || Math.abs(a.rot - b.rot) > 0.1 || a.data !== b.data);
   try {
     // ── desktop ──
     const desk = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
@@ -80,7 +83,7 @@ try {
       check(hint?.shown, 'the controls card shows at the start', JSON.stringify(hint));
       if (shots) await desk.screenshot({ path: join(shots, 'desktop-start.png') });
       const px = await pixels(desk);
-      check(px.colors >= 6 && px.lum > 12, 'the game draws a picture (not blank or near-black)', JSON.stringify(px));
+      check(px.colors >= 10 && px.lum > 12, 'the game draws a picture (not blank or near-black)', JSON.stringify(px));
       const m = JSON.parse(readFileSync(join(gameDir, 'game.json'), 'utf8'));
       const axis = Object.entries(m.inputs ?? {}).find(([, v]) => /wasd|arrows/.test(v));
       if (axis && !m.combined?.noPlayerMove) {
@@ -91,7 +94,7 @@ try {
           await desk.keyboard.down(key); await desk.waitForTimeout(700); await desk.keyboard.up(key);
           if (moved(a, await playerAt(desk))) { ok = true; break; }
         }
-        check(ok, `the ${axis[0]} keys move the player`, 'no key moved it');
+        check(ok, `the ${axis[0]} keys move or turn the player`, 'no key changed it');
       }
       await desk.waitForTimeout(2500);
       if (shots) await desk.screenshot({ path: join(shots, 'desktop-play.png') });
@@ -133,7 +136,7 @@ try {
           await phone.waitForTimeout(700); await touch('touchEnd', []);
           if (moved(a, await playerAt(phone))) { ok = true; break; }
         }
-        check(ok, 'dragging the stick moves the player', 'no drag moved it');
+        check(ok, 'dragging the stick moves or turns the player', 'no drag changed it');
       }
       const btn = layer.ctrls.find((c) => /tg-btn/.test(c.cls));
       if (btn) {

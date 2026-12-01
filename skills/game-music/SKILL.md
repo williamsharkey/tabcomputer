@@ -42,5 +42,5 @@ A minor scale: A B C D E F G. C major: C D E F G A B. Stay in one scale for a tr
 
 ## Check
 
-`node $TABGAME/tools/play.mjs . --seconds 10` must exit 0: it checks bpm (30–300), the step
+`game test . --seconds 10` must exit 0: it checks bpm (30–300), the step
 counts, and every note's spelling, and reports `music.js: ...` problems.

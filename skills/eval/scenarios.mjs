@@ -56,12 +56,12 @@ export const SCENARIOS = [
       {
         say: 'The zombies are too easy. Make them get faster every wave, and show the wave number on screen.',
         async check(dir, h, ctx) {
-          // zombie speed at 80 s while running away from them, against the game before this turn
+          // zombie speed at 45 s (wave 3; before any 60 s timer ends the game) running away, against the game before this turn
           const at80 = async (d) => {
             const { game } = await h.open(d);
             const b = h.bot('flee', { tag: 'enemy' });
             let v = 0;
-            for (let i = 0; i < 80 * 60 && !game.over; i++) { b(game); game.step(); const z = game.all('enemy'); if (z.length) v = avg(z.map((e) => Math.hypot(e.vel.x, e.vel.z))); }
+            for (let i = 0; i < 45 * 60 && !game.over; i++) { b(game); game.step(); const z = game.all('enemy'); if (z.length) v = avg(z.map((e) => Math.hypot(e.vel.x, e.vel.z))); }
             return { v, wave: hudKey(game, /wave/i), t: game.t };
           };
           const [a, b] = [await at80(ctx.prev), await at80(dir)];
@@ -167,10 +167,20 @@ export const SCENARIOS = [
         const sfx = await h.module(dir, 'sfx.js');
         const name = Object.keys(sfx).find((k) => /heart|beat|pulse/i.test(k));
         if (!name) return ok(false, `no heartbeat sound in sfx.js (${Object.keys(sfx).join(', ')})`);
-        const near = await h.play(dir, { seconds: 30, bot: 'seek:enemy' }), far = await h.play(dir, { seconds: 30, bot: 'flee:enemy' });
-        const n = near.sfx[name] ?? 0, f = far.sfx[name] ?? 0;
+        // one zombie held still at a distance, the player standing: beats in 10 s near and far
+        const beats = async (dist) => {
+          const { game } = await h.open(dir);
+          const prefabs = await h.prefabs(dir);
+          const z = Object.keys(prefabs).find((k) => (prefabs[k].tags ?? []).includes('enemy'));
+          for (const sy of game.systems) if (/wave|spawn|shoot|hurt/i.test(sy.path)) sy.quarantined = true;
+          for (const e of game.all('enemy')) game.remove(e);
+          const p = game.player, e = game.spawn(z, { pos: [p.pos.x + dist, 0, p.pos.z] });
+          for (let i = 0; i < 600; i++) { e.pos.set(p.pos.x + dist, 0, p.pos.z); e.vel.set(0, 0, 0); game.step(); }
+          return game.audio.plays[name] ?? 0;
+        };
+        const n = await beats(2.5), f = await beats(9);
         const music = h.file(dir, 'music.js') !== h.file(ctx.first, 'music.js');
-        return ok(music && n > 0 && n > f * 1.2, `music changed ${music}; ${name} plays ${n} near zombies, ${f} running away`);
+        return ok(music && n > 0 && n > f * 1.2, `music changed ${music}; ${name} in 10 s: ${n} with a zombie 2.5 away, ${f} at 9`);
       },
     }],
   },
@@ -205,12 +215,17 @@ export const SCENARIOS = [
         const keys = [...game.world.entities.values()].filter(isKey);
         const exit = [...game.world.entities.values()].find((e) => e.has('goal') || /exit/i.test(e.prefab));
         if (keys.length !== 3 || !exit) return ok(false, `keys ${keys.length}, exit ${!!exit}, walls ${walls}`);
+        const door = [...game.world.entities.values()].find((e) => /door|gate|lock/i.test(e.prefab) && e !== exit);
         const go = (e, n = 20) => { game.player.pos.set(e.pos.x, game.player.pos.y, e.pos.z); game.player.vel.set(0, 0, 0); for (let i = 0; i < n; i++) game.step(); };
-        go(exit, 30);
-        const early = game.over;
+        // with no keys: the exit's door stays (or, with no door, the exit does nothing)
+        // beside the door, on the side away from the exit (standing in it could count as reaching the exit)
+        const beside = (d) => { let v = { x: d.pos.x - exit.pos.x, z: d.pos.z - exit.pos.z }; if (Math.hypot(v.x, v.z) < 0.01) v = { x: 1, z: 0 }; const l = Math.hypot(v.x, v.z); const r = (d.radius ?? 1) + game.player.radius + 0.3; return { pos: { x: d.pos.x + (v.x / l) * r, z: d.pos.z + (v.z / l) * r } }; };
+        go(door ? beside(door) : exit, 30);
+        const lockedEarly = door ? game.world.entities.has(door.id) && !game.over : !game.over;
         for (const k of keys) go(k);
+        if (door && game.world.entities.has(door.id)) go(beside(door), 30);
         go(exit, 60);
-        return ok(walls > 54 && !early && game.over && !/lose|lost|dead/i.test(game.over), `walls ${walls}, at the exit with no keys: ${early ?? 'locked'}, with 3: ${game.over ?? 'nothing'}`);
+        return ok(walls > 54 && lockedEarly && game.over && !/lose|lost|dead/i.test(game.over), `walls ${walls}, ${door ? `door ${door.prefab}` : 'no door'}: locked with no keys ${lockedEarly}; with 3 keys at the exit: ${game.over ?? 'nothing'}`);
       },
     }],
   },
@@ -244,7 +259,8 @@ export const SCENARIOS = [
       look: true,
       async check(dir, h) {
         let s;
-        try { s = await h.play(dir, { seconds: 60 }); } catch (e) { return ok(false, `does not load: ${String(e.message).slice(0, 200)}`); }
+        // the game's own bot (bot.js), else game.json bot, else auto: a game no stock bot can play should have one
+        try { s = await h.play(dir, { seconds: 90 }); } catch (e) { return ok(false, `does not load: ${String(e.message).slice(0, 200)}`); }
         const m = JSON.parse(h.file(dir, 'game.json'));
         const moves = (m.systems ?? []).filter((x) => x.startsWith('systems/move/')).length;
         const rules = (m.systems ?? []).filter((x) => x.startsWith('systems/gameplay/')).length;

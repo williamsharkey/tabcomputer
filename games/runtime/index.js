@@ -8,7 +8,7 @@ export { Audio, freqOf, parseSteps, checkScore } from './audio.js';
 export { Signals, templateOf, framesOf } from './signals.js';
 export { View, buildObject, colorOf, repaint } from './render.js';
 export { loadGame, systemOf, parseManifest, FILES } from './loader.js';
-export { bots, botFor } from './bots.js';
+export { bots, botFor, defaultBot } from './bots.js';
 export { checkGame } from './check.js';
 export { combine, combinedSetup } from './combine.js';
 export { cheapVariant, fingerprint, distance, tooClose, nextBatch, MUTATIONS } from './mutate.js';

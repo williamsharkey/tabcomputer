@@ -43,5 +43,5 @@ Add the system to game.json if you made a new one.
 
 ## Check
 
-`node $TABGAME/tools/play.mjs . --seconds 40`: the `sounds:` line counts each sound played.
+`game test . --seconds 40`: the `sounds:` line counts each sound played.
 Your new sound's count must be above 0. Exit status 0.

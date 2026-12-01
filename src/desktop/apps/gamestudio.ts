@@ -145,7 +145,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     if (stage.tiles.length < 2) return;
     const r = canvas.getBoundingClientRect();
     const i = stage.tileAt(e.clientX - r.left, e.clientY - r.top);
-    if (i >= 0 && i !== stage.active) { stage.tiles[stage.active]?.game.input.down.clear(); stage.active = i; placeTileBar(); }
+    if (i >= 0 && i !== stage.active) { stage.tiles[stage.active]?.game.input.down.clear(); stage.active = i; stage.tiles[i]?.game.input.clear(); placeTileBar(); }
   });
   canvas.addEventListener('click', () => {
     if (mode !== 'wall') return;
@@ -233,7 +233,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
       };
       try {
         const { game } = await S.TG.loadGame(io, { view: stage.makeView(), seed: slot + 1 });
-        const bot = S.TG.botFor(...(String(game.manifest.bot ?? 'auto').split(':').map((x, i) => (i ? { tag: x } : x)) as [string, any]));
+        const bot = S.TG.defaultBot(game);
         // the wall is to watch: a bot plays each game unless you hover it, and an ended game starts over after 3 s
         let endedAt = -1;
         game.opts.beforeStep = (g: any) => {

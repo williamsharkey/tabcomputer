@@ -126,7 +126,10 @@ describe('editing a running game keeps its state', () => {
     const g = await openGame(copyOf('mower'), { render: false });
     g.game.run(5, botFor('auto'));
     g.game.end('lost');
-    expect(g.game.hud.messages.at(-1).text).toBe('LOST\npress R to restart');
+    const score = g.game.state.score;
+    expect(score).toBeGreaterThan(0);
+    expect(g.game.hud.messages.at(-1).text).toBe(`LOST\nscore ${score} · a new best!\npress R to play again`);
+    expect(g.game.saved.best).toBe(score);
     g.game.restart();
     expect(g.game.over).toBe(null);
     expect(g.game.t).toBe(0);

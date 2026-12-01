@@ -55,7 +55,7 @@ export async function openGame(dir, opts = {}) {
   };
   const has = async (rel) => { try { await access(join(dir, rel)); return true; } catch { return false; } };
   const loaded = await loadGame(io, {
-    view, document, hudParent: root, seed: opts.seed ?? 1, intervals: opts.intervals,
+    view, document, hudParent: root, seed: opts.seed ?? 1, intervals: opts.intervals, store: opts.store,
     send: (ch, line) => { signals.push([ch, line]); opts.send?.(ch, line); },
   });
   const files = new Map();
@@ -68,13 +68,14 @@ export async function openGame(dir, opts = {}) {
 
 /** Run a game for `seconds` with a bot; the stats, plus render counts and signals. */
 export async function playGame(dir, { seconds = 20, bot = null, botOpts = {}, seed = 1, render = true } = {}) {
-  const { botFor } = await import(runtimeUrl);
+  const { botFor, defaultBot } = await import(runtimeUrl);
   const g = await openGame(dir, { seed, render });
   // game.json `bot`: the bot that plays this game well ("seek:sheep"), unless one is asked for
-  if (!bot) { const [name, tag] = String(g.game.manifest.bot ?? 'auto').split(':'); bot = name; if (tag) botOpts = { ...botOpts, tag }; }
-  else if (String(bot).includes(':')) { const [name, tag] = String(bot).split(':'); bot = name; botOpts = { ...botOpts, tag }; }
+  // no bot named: the game's own (bot.js, else game.json `bot`, else auto)
+  if (bot && String(bot).includes(':')) { const [name, tag] = String(bot).split(':'); bot = name; botOpts = { ...botOpts, tag }; }
+  const player = bot ? botFor(bot, botOpts) : defaultBot(g.game);
   const t0 = performance.now();
-  const stats = g.game.run(seconds, botFor(bot, botOpts));
+  const stats = g.game.run(seconds, player);
   const ms = performance.now() - t0;
   return {
     ...stats,

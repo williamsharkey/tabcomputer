@@ -22,5 +22,10 @@ showed in state so it's shown once):
 if (g.state.wave !== g.state.shownWave) { g.state.shownWave = g.state.wave; g.hud.message(`WAVE ${g.state.wave}`, 2, g.t); }
 ```
 
-The HUD is text: `node $TABGAME/tools/play.mjs . --seconds 30` prints it on the `hud:` line
+At most 4 values, short names, whole numbers (`Math.ceil` a timer): a phone is narrow.
+The best score is kept for you in `g.saved.best` (show it with `g.hud.set('best', g.saved.best ?? 0)`).
+The end screen is the studio's: `g.end('time up')` shows the reason, the score, the best and
+Play again. Don't draw your own, and don't show key hints (the studio's keys card does).
+
+The HUD is text: `game test . --seconds 30` prints it on the `hud:` line
 (values, then the current message). Exit 0.

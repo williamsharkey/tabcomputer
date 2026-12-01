@@ -9,6 +9,7 @@ import * as TG from '../../games/runtime/index.js';
 import { Stage } from '../../games/runtime/stage.js';
 import { report } from '../../games/tools/report.js';
 import * as TEXTS from '../../games/tools/texts.js';
+import { gameInfo } from '../../games/tools/info.js';
 
 export const SITE_GAMES = '/games';
 export const ROLES = ['master', 'gameplay', 'art', 'sound', 'music', 'level', 'ui', 'errors', 'watcher'] as const;
@@ -108,16 +109,22 @@ export async function combineInto(fs: FileSystem, out: string, dirs: string[]) {
   return r;
 }
 
+/** `game info`: the folder in about 20 lines (games/tools/info.js) */
+export async function infoOf(fs: FileSystem, dir: string): Promise<string> {
+  const { game } = await TG.loadGame(tabIO(fs, dir), { seed: 1 });
+  return gameInfo(game, async (rel: string) => { try { return await readText(fs, join(dir, rel)); } catch { return null; } }, await fs.readdir(dir));
+}
+
 /** `game test`: a headless run in this page, reported like play.mjs. */
 export async function testGame(fs: FileSystem, dir: string, { seconds = 20, bot = null as string | null, seed = 1 } = {}) {
   const signals: string[] = [];
   const loaded = await TG.loadGame(tabIO(fs, dir), { seed, send: (c: string, l: string) => signals.push(`${c}: ${l}`) });
   const g = loaded.game;
-  const [name, tag] = String(bot ?? g.manifest.bot ?? 'auto').split(':');
+  const [name, tag] = String(bot ?? '').split(':');
   const problems = TG.checkGame(g.manifest, { prefabs: g.prefabs, music: g.audio.score, style: { palette: g.palette }, sfx: g.audio.sfx },
     () => true);
   const t0 = performance.now();
-  const stats = g.run(seconds, TG.botFor(name, tag ? { tag } : {}));
+  const stats = g.run(seconds, name ? TG.botFor(name, tag ? { tag } : {}) : TG.defaultBot(g));
   const ms = performance.now() - t0;
   const r = { ...stats, problems, hud: Object.entries(g.hud.values).map(([k, v]) => `${k}: ${typeof v === 'number' ? Math.round((v as number) * 10) / 10 : v}`).join('   '), draws: null, programs: null, simSpeed: Math.round((seconds * 1000) / Math.max(ms, 0.001)), signals: signals.slice(-20) };
   return { result: r, text: report(r), ok: !problems.length && !stats.errors.length };

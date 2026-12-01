@@ -32,6 +32,8 @@ export async function loadGame(io, opts = {}) {
     systems: [],
   };
   for (const rel of manifest.systems ?? []) modules.systems.push([rel, systemOf(await imp(rel), rel)]);
+  // bot.js (optional): how this game plays itself, for `game test` and the wall, when no stock bot can
+  modules.bot = (await tryRead('bot.js')) === null ? null : (await imp('bot.js')).default ?? null;
   const game = new Game(manifest, modules, opts);
   applySignals(game, JSON.parse((await tryRead(file('signals'))) ?? '{}'));
 
@@ -57,6 +59,7 @@ export async function loadGame(io, opts = {}) {
       if (rel === file('signals')) { const spec = JSON.parse(await io.read(rel)); return game.timed('signals', () => applySignals(game, spec)); }
       if (rel === file('prefabs')) return game.setPrefabs((await imp(rel)).default ?? {});
       if (rel === file('setup')) return game.setSetup((await imp(rel)).default ?? (() => {}));
+      if (rel === 'bot.js') { const m = await imp(rel); return game.timed('bot', () => { game.botFn = m.default ?? null; return {}; }); }
       if (rel === file('sfx')) return game.setSfx((await imp(rel)).default ?? {});
       if (rel === file('music')) return game.setMusic((await imp(rel)).default ?? null);
       if ((game.manifest.systems ?? []).includes(rel)) return game.swapSystem(rel, systemOf(await imp(rel), rel));

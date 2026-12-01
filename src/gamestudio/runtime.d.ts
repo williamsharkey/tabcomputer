@@ -17,3 +17,6 @@ declare module '*games/tools/texts.js' {
   export function goMessage(want: string, picks: string[]): string;
   export function promptFile(want: string, picks: string[]): string;
 }
+declare module '*games/tools/info.js' {
+  export function gameInfo(game: any, read: (rel: string) => Promise<string | null>, files?: string[]): Promise<string>;
+}

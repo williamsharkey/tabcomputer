@@ -50,6 +50,8 @@ export class Game {
     this.handlers = new Map();
     this.systems = [];        // { path, name, fn, prev, throws: [] , quarantined }
     this.setup = modules.setup ?? (() => {});
+    /** bot.js: the game's own bot (g) => sets inputs, if it has one */
+    this.botFn = modules.bot ?? null;
     this.over = null;
     this.travel = 0;
     this.edits = [];          // what each hot update cost (the edit badge)
@@ -99,7 +101,25 @@ export class Game {
   log(msg) { this.signals.report({ kind: 'warning', level: 'info', message: String(msg) }); }
   /** g.saved to the store when it changed (every half second, and when the game ends) */
   persist() { const j = JSON.stringify(this.saved); if (j !== this.savedJson) { this.savedJson = j; try { this.opts.store?.save(j); } catch { /* full or private */ } } }
-  end(reason = 'over') { if (!this.over) { this.persist(); this.over = reason; this.state.over = reason; this.emit('over', reason); this.hud.message(`${String(reason).toUpperCase()}\npress R to restart`, 9999, this.t); } }
+  /**
+   * Game over: the end screen says the reason, the score and the best score (kept in
+   * g.saved.best), and R or Play again starts over. Games call this; they draw no end screen.
+   */
+  end(reason = 'over') {
+    if (this.over) return;
+    this.over = reason; this.state.over = reason;
+    const score = typeof this.state.score === 'number' ? Math.round(this.state.score * 100) / 100 : null;
+    let line = '';
+    if (score !== null) {
+      const best = this.saved.best;
+      const record = typeof best !== 'number' || score > best;
+      if (record) this.saved.best = score;
+      line = `score ${score}${record && score > 0 ? ' · a new best!' : ` · best ${this.saved.best}`}\n`;
+    }
+    this.persist();
+    this.emit('over', reason);
+    this.hud.message(`${String(reason).toUpperCase()}\n${line}press R to play again`, 9999, this.t);
+  }
   /** Start over: the level from setup, the state from game.json (R after the game ends). */
   restart() { this.hud.messages = []; this.t = 0; return this.refresh({ keep: [], state: false }); }
 

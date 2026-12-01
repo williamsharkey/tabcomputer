@@ -21,10 +21,10 @@ with how many times it happened and what varied:
    - a misspelled tunable or data field: compare with game.json `tunables` and prefabs.js `data`.
    - a prefab name that doesn't exist in prefabs.js.
 3. Fix the cause, not the symptom: don't wrap whole systems in try/catch.
-4. Run `node $TABGAME/tools/play.mjs . --seconds 30` until the ERRORS section is gone and exit is 0.
+4. Run `game test . --seconds 30` until the ERRORS section is gone and exit is 0.
 
 A system that throws twice in a second is reverted to its previous version (or turned off), and
-play.mjs lists it under `turned off:`. Fix it and it runs again on the next edit.
+game test lists it under `turned off:`. Fix it and it runs again on the next edit.
 
 ## Quieting known noise
 

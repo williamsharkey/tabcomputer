@@ -1,13 +1,17 @@
 // The text play.mjs and tabcomputer's `game test` print for a headless run
 // (docs/GAMESTUDIO.md "Testing"): the same words in both places, so a skill
 // written against one reads the other.
+/** JSON with numbers to 2 decimals: float noise (55.000000000000284) costs an agent tokens and reads as a bug */
+const short = (v) => JSON.stringify(v, (_k, x) => (typeof x === 'number' && !Number.isInteger(x) ? Math.round(x * 100) / 100 : x));
+
 export function report(r) {
   const lines = [];
   lines.push(`${r.id}: ${r.t}s of game time, ${r.simSpeed}× real time${r.over ? `, ended: ${r.over}` : ''}`);
   if (r.problems.length) lines.push(`PROBLEMS (${r.problems.length}):\n  ${r.problems.join('\n  ')}`);
   if (r.errors.length) lines.push(`ERRORS (${r.errors.length} kinds):\n  ${r.errors.map((e) => `×${e.count} ${e.message}${e.where ? ` @ ${e.where}` : ''}`).join('\n  ')}`);
   if (r.quarantined.length) lines.push(`turned off: ${r.quarantined.join(', ')}`);
-  lines.push(`state: ${JSON.stringify(r.state)}`);
+  lines.push(`state: ${short(r.state)}`);
+  if (r.saved && Object.keys(r.saved).length) lines.push(`saved: ${short(r.saved)}`);
   lines.push(`entities: ${JSON.stringify(r.entities)}`);
   lines.push(`events: ${JSON.stringify(r.events)}   sounds: ${JSON.stringify(r.sfx)}`);
   lines.push(`player: ${JSON.stringify(r.player)}, moved ${r.travel}   hud: ${JSON.stringify(r.hud)}`);

@@ -10,3 +10,10 @@ declare module '*games/runtime/stage.js' {
 declare module '*games/tools/report.js' {
   export function report(r: unknown): string;
 }
+declare module '*games/tools/texts.js' {
+  export const CLAUDE_MD: string;
+  export const ROLE_FILES: Record<string, string>;
+  export function systemPrompt(role: string): string;
+  export function goMessage(want: string, picks: string[]): string;
+  export function promptFile(want: string, picks: string[]): string;
+}

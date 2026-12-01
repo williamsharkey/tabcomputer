@@ -3,6 +3,7 @@
 export { Game } from './game.js';
 export { World, Entity, Vec3, vec, seededRandom } from './world.js';
 export { Input, parseBindings, replayer } from './input.js';
+export { Controls, describeControls } from './controls.js';
 export { Audio, freqOf, parseSteps, checkScore } from './audio.js';
 export { Signals, templateOf, framesOf } from './signals.js';
 export { View, buildObject, colorOf, repaint } from './render.js';

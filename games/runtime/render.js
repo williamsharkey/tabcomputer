@@ -125,12 +125,22 @@ export class View {
     this.camera.lookAt(this.camLook);
   }
 
+  /**
+   * A tall view (a phone held upright) keeps the width a 4:3 view would see, so the sides of
+   * the level stay on screen: a wider vertical field of view, up to 100°.
+   */
+  fit(aspect) {
+    const c = this.camera; this.baseFov ??= c.fov;
+    const fov = aspect >= 4 / 3 ? this.baseFov : Math.min(100, 2 * Math.atan(Math.tan((this.baseFov * Math.PI) / 360) * (4 / 3) / aspect) * 180 / Math.PI);
+    if (c.aspect !== aspect || c.fov !== fov) { c.aspect = aspect; c.fov = fov; c.updateProjectionMatrix(); }
+  }
+
   /** Draw into the renderer, or into a viewport of a shared one (the wall, tiles). */
   render(viewport = null) {
     if (!this.renderer) return;
     if (viewport) {
       const { x, y, w, h } = viewport;
-      this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+      this.fit(w / h);
       this.renderer.setViewport(x, y, w, h); this.renderer.setScissor(x, y, w, h); this.renderer.setScissorTest(true);
     }
     this.renderer.render(this.scene, this.camera);

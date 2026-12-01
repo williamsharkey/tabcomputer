@@ -33,6 +33,8 @@ export class Input {
     this.down = new Set();
     /** set by bots and replays: action → {x, y} or boolean */
     this.scripted = new Map();
+    /** set by on-screen controls (controls.js): action → {x, y} or boolean, alongside the keys */
+    this.virtual = new Map();
     this.prev = new Set();
     this.now = new Set();
     this.pointer = { x: 0, y: 0 };
@@ -44,6 +46,8 @@ export class Input {
   axis(action) {
     const s = this.scripted.get(action);
     if (s && typeof s === 'object') return { x: s.x ?? 0, y: s.y ?? 0 };
+    const v = this.virtual.get(action);
+    if (v && typeof v === 'object' && (v.x || v.y)) return { x: v.x ?? 0, y: v.y ?? 0 };
     const ax = this.bindings.axes[action];
     if (!ax) return { x: 0, y: 0 };
     const on = (ks) => ks.some((k) => this.down.has(k));
@@ -57,6 +61,7 @@ export class Input {
   held(action) {
     const s = this.scripted.get(action);
     if (typeof s === 'boolean') return s;
+    if (this.virtual.get(action) === true) return true;
     return (this.bindings.buttons[action] ?? []).some((k) => this.down.has(k));
   }
   /** A button action went down this step. */
@@ -67,10 +72,11 @@ export class Input {
     this.prev = this.now;
     this.now = new Set();
     for (const a of Object.keys(this.bindings.buttons)) if (this.held(a)) this.now.add(a);
+    for (const [a, v] of this.virtual) if (v === true) this.now.add(a);
     for (const [a, v] of this.scripted) if (v === true) this.now.add(a);
     if (this.log) {
       const rec = {};
-      for (const a of new Set([...Object.keys(this.bindings.axes), ...[...this.scripted.keys()].filter((k) => typeof this.scripted.get(k) === 'object')])) { const v = this.axis(a); if (v.x || v.y) rec[a] = [v.x, v.y]; }
+      for (const a of new Set([...Object.keys(this.bindings.axes), ...[...this.scripted.keys(), ...this.virtual.keys()].filter((k) => typeof (this.scripted.get(k) ?? this.virtual.get(k)) === 'object')])) { const v = this.axis(a); if (v.x || v.y) rec[a] = [v.x, v.y]; }
       for (const a of this.now) rec[a] = 1;
       if (Object.keys(rec).length) this.log.push([frame, rec]);
     }

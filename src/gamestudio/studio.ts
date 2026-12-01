@@ -8,6 +8,7 @@ import type { FileSystem } from '../filesystem';
 import * as TG from '../../games/runtime/index.js';
 import { Stage } from '../../games/runtime/stage.js';
 import { report } from '../../games/tools/report.js';
+import * as TEXTS from '../../games/tools/texts.js';
 
 export const SITE_GAMES = '/games';
 export const ROLES = ['master', 'gameplay', 'art', 'sound', 'music', 'level', 'ui', 'errors', 'watcher'] as const;
@@ -75,7 +76,7 @@ export async function installSkills(fs: FileSystem, dir: string): Promise<void> 
   }
   const md = join(dir, 'CLAUDE.md');
   if (!(await fs.exists(md))) {
-    await fs.writeFile(md, '# A tabgame game\n\nThis folder is a three.js game for tabcomputer\'s Game Studio. Read the `tabgame` skill before changing a file, and your role\'s skill (`game-master`, `game-gameplay`, `game-art`, `game-sound`, `game-music`, `game-level`, `game-ui`, `game-errors`, `game-watcher`). PROMPT.md, when there is one, is what the player asked for. Test every change with `game test .`; it must exit 0. The running game updates by itself when you save a file; `game refresh` rebuilds the level when a change is too big for that.\n');
+    await fs.writeFile(md, TEXTS.CLAUDE_MD);
   }
 }
 
@@ -146,7 +147,7 @@ export const allSessions = () => [...sessions];
 export async function openSession(fs: FileSystem, dir: string, stage: any, opts: { audioCtx?: AudioContext | null; document?: Document; hudParent?: HTMLElement } = {}): Promise<Session> {
   const s: Session = { dir, game: null, update: async () => null, stage, signals: [], onSignal: new Set(), stopWatch: () => {}, edits: [] };
   const loaded = await TG.loadGame(tabIO(fs, dir), {
-    view: stage.makeView(), document: opts.document ?? document, hudParent: opts.hudParent, audioCtx: opts.audioCtx ?? null, seed: 1,
+    view: stage.makeView(), document: opts.document ?? document, hudParent: opts.hudParent, audioCtx: opts.audioCtx ?? null, seed: 1, store: browserStore(`tabgame:${dir}`),
     send: (c: string, l: string) => { s.signals.push(`${c}: ${l}`); if (s.signals.length > 400) s.signals.splice(0, 200); for (const fn of s.onSignal) fn(c, l); },
   });
   s.game = loaded.game;
@@ -169,6 +170,12 @@ export async function openSession(fs: FileSystem, dir: string, stage: any, opts:
 export function closeSession(s: Session) { s.stopWatch(); sessions.delete(s); if (current === s) current = [...sessions].at(-1) ?? null; }
 export function focusSession(s: Session) { current = s; }
 
+/** g.saved (best scores...) in localStorage, when the browser allows it */
+export const browserStore = (key: string) => ({
+  load: () => { try { return localStorage.getItem(key); } catch { return null; } },
+  save: (json: string) => { try { localStorage.setItem(key, json); } catch { /* private window */ } },
+});
+
 /** A game folder as a static site for GitHub Pages: index.html, the runtime and three.js vendored. */
 export async function exportFiles(fs: FileSystem, dir: string): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
@@ -178,19 +185,23 @@ export async function exportFiles(fs: FileSystem, dir: string): Promise<Record<s
   out['index.html'] = `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${(JSON.parse(await readText(fs, join(dir, 'game.json'))).title ?? 'game').replace(/</g, '&lt;')}</title>
-<style>html,body{margin:0;height:100%;background:#111;overflow:hidden}canvas{width:100%;height:100%;display:block}#hud{position:fixed;inset:0;pointer-events:none}</style>
+<style>html,body{margin:0;height:100%;background:#111;overflow:hidden;touch-action:none;overscroll-behavior:none}canvas{width:100%;height:100%;display:block}#hud{position:fixed;inset:0;pointer-events:none}</style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head><body><canvas id="c"></canvas><div id="hud"></div>
 <script type="module">
-import { loadGame } from './vendor/tabgame/index.js';
+import { loadGame, Controls } from './vendor/tabgame/index.js';
 import { Stage } from './vendor/tabgame/stage.js';
 const stage = new Stage(document.getElementById('c'));
 const base = new URL('./', location.href);
 const io = { read: async (rel) => { const r = await fetch(new URL(rel, base)); if (!r.ok) throw new Error(rel); return r.text(); }, load: (rel, v) => import(new URL(rel + '?v=' + v, base).href) };
 let ctx = null;
 addEventListener('pointerdown', () => { ctx ??= new AudioContext(); game.audio.ctx = ctx; game.audio.master = ctx.createGain(); game.audio.master.connect(ctx.destination); }, { once: true });
-const { game } = await loadGame(io, { view: stage.makeView(), document, hudParent: document.getElementById('hud') });
+const key = 'tabgame:' + location.pathname;
+const store = { load: () => { try { return localStorage.getItem(key); } catch { return null; } }, save: (j) => { try { localStorage.setItem(key, j); } catch {} } };
+const { game } = await loadGame(io, { view: stage.makeView(), document, hudParent: document.getElementById('hud'), store });
 game.input.attach(window);
+game.controls = new Controls(game, { document, parent: document.getElementById('hud') });
+addEventListener('keydown', (e) => { if (e.code === 'KeyR' && game.over) game.restart(); });
 stage.add(game);
 addEventListener('resize', () => stage.layout());
 stage.start();
@@ -199,4 +210,4 @@ stage.start();
   return out;
 }
 
-export { Stage, TG };
+export { Stage, TG, TEXTS };

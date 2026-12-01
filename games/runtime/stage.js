@@ -87,6 +87,7 @@ export class Stage {
         t.game.opts.noDraw = true;
         t.game.tick(step);
       }
+      t.game.controls?.update();
       const { x, y, w, h } = t.rect;
       t.view.render({ x, y: H - y - h, w, h });
     }

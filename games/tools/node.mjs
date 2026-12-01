@@ -72,6 +72,7 @@ export async function playGame(dir, { seconds = 20, bot = null, botOpts = {}, se
   const g = await openGame(dir, { seed, render });
   // game.json `bot`: the bot that plays this game well ("seek:sheep"), unless one is asked for
   if (!bot) { const [name, tag] = String(g.game.manifest.bot ?? 'auto').split(':'); bot = name; if (tag) botOpts = { ...botOpts, tag }; }
+  else if (String(bot).includes(':')) { const [name, tag] = String(bot).split(':'); bot = name; botOpts = { ...botOpts, tag }; }
   const t0 = performance.now();
   const stats = g.game.run(seconds, botFor(bot, botOpts));
   const ms = performance.now() - t0;

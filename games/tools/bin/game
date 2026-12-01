@@ -1,0 +1,18 @@
+#!/usr/bin/env node
+// `game` outside tabcomputer (evals, a laptop): the same words the skills use.
+//   game test [DIR] [--seconds N] [--bot NAME]   → tools/play.mjs
+// The commands that need the Game Studio open (refresh, state, shot...) say so and exit 0.
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+const here = decodeURIComponent(new URL('..', import.meta.url).pathname);
+const [sub = 'help', ...rest] = process.argv.slice(2);
+if (sub === 'test') {
+  const args = rest.length && !rest[0].startsWith('--') ? rest : ['.', ...rest];
+  process.exit(spawnSync(process.execPath, [join(here, 'play.mjs'), ...args], { stdio: 'inherit' }).status ?? 1);
+}
+if (['refresh', 'state', 'errors', 'signals', 'edits', 'shot', 'pause', 'resume', 'step', 'open', 'commit', 'publish'].includes(sub)) {
+  console.log(`game ${sub}: the Game Studio is not open here (an eval run); game test . shows the state.`);
+  process.exit(0);
+}
+console.log('usage: game test [DIR] [--seconds N] [--bot auto|wander|idle|seek:TAG|flee:TAG]');
+process.exit(sub === 'help' ? 0 : 2);

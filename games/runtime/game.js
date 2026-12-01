@@ -13,7 +13,8 @@ const STEP = 1 / 60;
 export class Game {
   /**
    * manifest: game.json; modules: { prefabs, setup, systems: [[path, fn]], sfx, music, style }
-   * opts: { view (render.js View) | null, document, hudParent, audioCtx, seed, send (signals out), now }
+   * opts: { view (render.js View) | null, document, hudParent, audioCtx, seed, send (signals out), now,
+   *         store: { load() → JSON string | null, save(json) } for g.saved (a browser: localStorage) }
    */
   constructor(manifest, modules, opts = {}) {
     this.manifest = manifest;
@@ -42,6 +43,9 @@ export class Game {
     this.signals = new Signals({ send: opts.send ?? (() => {}), now: () => this.t, intervals: opts.intervals });
     this.tune = { ...(manifest.tunables ?? {}) };
     this.state = JSON.parse(JSON.stringify(manifest.state ?? {}));
+    /** Kept across restarts and (with a store) reloads: best scores, unlocked levels. Plain JSON values. */
+    this.saved = (() => { try { return JSON.parse(opts.store?.load() ?? '{}') ?? {}; } catch { return {}; } })();
+    this.savedJson = JSON.stringify(this.saved);
     this.events = {};
     this.handlers = new Map();
     this.systems = [];        // { path, name, fn, prev, throws: [] , quarantined }
@@ -93,7 +97,9 @@ export class Game {
   on(name, fn) { if (!this.handlers.has(name)) this.handlers.set(name, []); this.handlers.get(name).push(fn); }
   sfx(name, opts) { return this.audio.play(name, opts); }
   log(msg) { this.signals.report({ kind: 'warning', level: 'info', message: String(msg) }); }
-  end(reason = 'over') { if (!this.over) { this.over = reason; this.state.over = reason; this.emit('over', reason); this.hud.message(`${String(reason).toUpperCase()}\npress R to restart`, 9999, this.t); } }
+  /** g.saved to the store when it changed (every half second, and when the game ends) */
+  persist() { const j = JSON.stringify(this.saved); if (j !== this.savedJson) { this.savedJson = j; try { this.opts.store?.save(j); } catch { /* full or private */ } } }
+  end(reason = 'over') { if (!this.over) { this.persist(); this.over = reason; this.state.over = reason; this.emit('over', reason); this.hud.message(`${String(reason).toUpperCase()}\npress R to restart`, 9999, this.t); } }
   /** Start over: the level from setup, the state from game.json (R after the game ends). */
   restart() { this.hud.messages = []; this.t = 0; return this.refresh({ keep: [], state: false }); }
 
@@ -130,6 +136,7 @@ export class Game {
       }
     }
     const p1 = this.player?.pos;
+    if (this.frame % 30 === 0) this.persist();
     if (p0 && p1) this.travel += p1.dist2d(p0);
     this.audio.tick();
     this.signals.step();
@@ -246,7 +253,7 @@ export class Game {
     for (const e of this.world.entities.values()) byPrefab[e.prefab] = (byPrefab[e.prefab] ?? 0) + 1;
     return {
       id: this.manifest.id, t: Math.round(this.t * 100) / 100, frames: this.frame,
-      state: JSON.parse(JSON.stringify(this.state)), over: this.over, entities: byPrefab,
+      state: JSON.parse(JSON.stringify(this.state)), saved: JSON.parse(JSON.stringify(this.saved)), over: this.over, entities: byPrefab,
       events: { ...this.events }, sfx: { ...this.audio.plays }, travel: Math.round(this.travel * 10) / 10,
       player: this.player ? this.player.pos.toArray().map((n) => Math.round(n * 100) / 100) : null,
       errors: [...this.signals.groups.values()].filter((g) => g.kind === 'error').map((g) => ({ count: g.count, message: g.example, where: g.frames[0] ?? g.source })),

@@ -1,0 +1,20 @@
+{
+  "id": "tilt",
+  "title": "Tilt",
+  "goal": "Tilt the board to roll the marble to the goal. Walls bounce it, holes swallow it. Each gem you roll over is a checkpoint.",
+  "tags": ["marble", "maze", "physics", "top-down"],
+  "camera": { "rig": "follow", "target": "player", "height": 13, "distance": 7 },
+  "inputs": { "move": "wasd|arrows" },
+  "tunables": { "tilt": 14, "friction": 1.2, "maxSpeed": 9, "bounce": 0.5, "holeRadius": 0.55, "board": 10, "lives": 3, "gemPoints": 1, "goalPoints": 10 },
+  "state": { "score": 0, "lives": 3, "checkpoint": [-7, 0, 7] },
+  "sky": 7,
+  "bot": "auto",
+  "systems": [
+    "systems/move/roll.js",
+    "systems/gameplay/walls.js",
+    "systems/gameplay/holes.js",
+    "systems/gameplay/gems.js",
+    "systems/gameplay/finish.js",
+    "systems/ui/hud.js"
+  ]
+}

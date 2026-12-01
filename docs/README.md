@@ -13,6 +13,7 @@ Start with the [README](../README.md). Contributors and coding agents: [AGENTS.m
 | [NETWORKING.md](NETWORKING.md) | Kernel sockets, the WebSocket-to-TCP relay, its security model and how to run it |
 | [DATA_FLOW.md](DATA_FLOW.md) | Where files, sign-ins and traffic go: what stays in the tab, what the server can read on each path, guests, using your own relay or server |
 | [BROWSER.md](BROWSER.md) | The Browser app (research spike): browse origins, the broker, TLS in the page |
+| [GAMESTUDIO.md](GAMESTUDIO.md) | Game Studio: three.js games with agents, live: the tabgame runtime, edits that keep the game running, the wall of 20 presets and combining, tile mode, the agents' overlay and roles, signals (compressed errors, filters, watches), headless testing with linkedom and a fake WebGL2 context, and the skills and their eval |
 | [TABKERNEL.md](TABKERNEL.md) | tabkernel: a real Linux kernel (unkernel, Debian arm64) beside tabcomputer's own in the `tabkernel` profile: the Linux app, `linux`, the shared home folder, `claude` in a Linux window with its Bash tool in Linux, `/wisp` and `/unkernel/` on the server, the measurements and the licenses |
 | [POSTGRES.md](POSTGRES.md) | PostgreSQL in the tab: the server on `localhost:5432` that starts on the first connection (PGlite), `psql`, `createdb`, `pg_dump`, node and Python programs, the data directory, the measurements, what it does not do, and Debian's own PostgreSQL |
 | [RUN_LINKS.md](RUN_LINKS.md) | Run links: `?run=<recipe>`, `?run=gh:owner/repo`, the trust rules, the recipe format, the README badge |

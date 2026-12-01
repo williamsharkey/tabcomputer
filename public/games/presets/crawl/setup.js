@@ -1,14 +1,14 @@
 // Level: one letter per cell. # wall, D door, k key, $ coin, P start, X exit.
 const MAP = [
-  '#$#.#.##.#',
+  '##########',
   '#P..#..$.#',
   '#$#.#.##.#',
   '#.#k#k.#$#',
-  '#$#.#.##.#',
+  '#.###D##.#',
   '#$.......#',
   '######D###',
   '#X..$....#',
-  '#$#.#.##.#',
+  '##########',
 ];
 const PREFAB = { '#': 'wall', D: 'door', k: 'key', $: 'coin', P: 'player', X: 'exit' };
 

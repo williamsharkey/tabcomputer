@@ -145,11 +145,11 @@ export class Game {
   }
 
   render() {
+    this.hud.draw(this.t);
     if (!this.view) return;
     for (const e of this.world.entities.values()) this.view.sync(e);
     const rig = this.view.rig;
     this.view.updateCamera(rig.target ? this.world.first(rig.target) : null, STEP, this.t);
-    this.hud.draw(this.t);
     if (!this.opts.noDraw) this.view.render(this.opts.viewport ?? null);
   }
 

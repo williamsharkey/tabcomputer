@@ -2,6 +2,8 @@
 export default function drop(g) {
   const p = g.player;
   if (!p || g.over || !g.input.pressed('drop')) return;
+  // only Stack's own sliding block has an axis (in a combined game, the base's player doesn't)
+  if (!p.data.axis || !g.state.top) return;
   const top = g.state.top, ax = p.data.axis, size = ax === 'x' ? 'w' : 'd';
   let off = p.pos[ax] - top[ax];
   if (Math.abs(off) < g.tune.perfect) { off = 0; g.state.score += g.tune.perfectBonus; g.sfx('perfect'); }

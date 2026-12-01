@@ -87,8 +87,9 @@ ${bodies.join('\n')}
 function extra(g, id, setup) {
   const spawn = g.spawn;
   g.spawn = (prefab, spec = {}) => {
-    const tags = g.prefabs[prefab]?.tags ?? [];
-    if (tags.includes('player') || tags.includes('ground')) return null;
+    // its player and ground were left out of the combined prefabs: skip spawning them
+    const tags = g.prefabs[prefab]?.tags;
+    if (!tags || tags.includes('player') || tags.includes('ground')) return null;
     return spawn.call(g, prefab, { ...spec, key: spec.key ? \`\${id}:\${spec.key}\` : undefined });
   };
   try { setup(g); } finally { g.spawn = spawn; }

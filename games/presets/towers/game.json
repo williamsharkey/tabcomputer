@@ -1,0 +1,21 @@
+{
+  "id": "towers",
+  "title": "Towers",
+  "goal": "Creeps march along the path to your base. Stand somewhere and press E to build a tower (costs gold); towers shoot creeps in range.",
+  "tags": ["tower-defense", "build", "waves", "top-down"],
+  "camera": { "rig": "follow", "target": "player", "height": 22, "distance": 12 },
+  "inputs": { "move": "wasd|arrows", "build": "e" },
+  "tunables": { "speed": 7, "towerCost": 10, "startGold": 30, "killGold": 3, "range": 6, "fireEvery": 0.6, "boltSpeed": 18, "creepSpeed": 2.5, "creepHp": 3, "spawnEvery": 2, "waveEvery": 20, "baseHp": 10, "arena": 20 },
+  "state": { "score": 0, "gold": 30, "base": 10, "wave": 1 },
+  "sky": 7,
+  "bot": "auto",
+  "systems": [
+    "systems/move/walk.js",
+    "systems/gameplay/waves.js",
+    "systems/gameplay/march.js",
+    "systems/gameplay/build.js",
+    "systems/gameplay/towers.js",
+    "systems/gameplay/bolts.js",
+    "systems/ui/hud.js"
+  ]
+}

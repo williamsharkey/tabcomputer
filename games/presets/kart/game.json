@@ -1,0 +1,18 @@
+{
+  "id": "kart",
+  "title": "Kart",
+  "goal": "Drive through the glowing gates in order. Three laps wins. Hold shift to drift through corners.",
+  "tags": ["racing", "driving", "laps", "chase"],
+  "camera": { "rig": "chase", "target": "player", "height": 3.5, "distance": 7 },
+  "inputs": { "move": "wasd|arrows", "drift": "shift" },
+  "tunables": { "maxSpeed": 14, "accel": 12, "brake": 18, "friction": 4, "turnRate": 2.4, "driftTurn": 1.6, "grip": 8, "driftGrip": 1.5, "laps": 3, "gateRadius": 3.5, "trackX": 22, "trackZ": 14, "gates": 8 },
+  "state": { "score": 0, "lap": 1, "next": 0, "time": 0 },
+  "sky": 7,
+  "bot": "wander",
+  "systems": [
+    "systems/move/steer.js",
+    "systems/gameplay/bump.js",
+    "systems/gameplay/gates.js",
+    "systems/ui/hud.js"
+  ]
+}

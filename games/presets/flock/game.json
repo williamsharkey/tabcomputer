@@ -1,0 +1,20 @@
+{
+  "id": "flock",
+  "title": "Flock",
+  "goal": "You're the sheepdog. Sheep stick together and run from you: herd them through the gap into the pen at the top.",
+  "tags": ["herding", "boids", "flock", "top-down"],
+  "camera": { "rig": "follow", "target": "player", "height": 20, "distance": 12 },
+  "inputs": { "move": "wasd|arrows", "run": "shift" },
+  "tunables": { "speed": 5, "runSpeed": 8, "sheep": 12, "sheepSpeed": 4.5, "separation": 1.4, "neighbor": 4, "fear": 7, "fearForce": 14, "flockForce": 3, "drag": 1.5, "fieldX": 14, "fieldZ": 12, "penHalf": 5, "penDepth": 5, "time": 120 },
+  "state": { "score": 0, "time": 120 },
+  "sky": 7,
+  "bot": "seek:loose",
+  "systems": [
+    "systems/move/run.js",
+    "systems/gameplay/flock.js",
+    "systems/gameplay/fence.js",
+    "systems/gameplay/pen.js",
+    "systems/gameplay/timer.js",
+    "systems/ui/hud.js"
+  ]
+}

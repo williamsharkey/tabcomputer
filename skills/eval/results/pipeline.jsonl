@@ -1,0 +1,1 @@
+{"tag":"pipeline","task":"snd-mow","role":"game-sound","model":"claude-haiku-5-5","trial":1,"pass":true,"detail":"mow freq 380, decay 0.2, played 41","cost":0.009470750000000003,"turns":17,"seconds":20,"error":null,"dir":"/Users/williamsharkey/dev/tc-tools/gs-eval/pipeline/snd-mow-haiku-5-5-1"}

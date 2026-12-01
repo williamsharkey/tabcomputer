@@ -1,0 +1,19 @@
+{
+  "id": "beat",
+  "title": "Beat",
+  "goal": "Notes slide down three lanes on the beat. Press the lane's key (A/J, S/K, D/L) as a note crosses the line.",
+  "tags": ["rhythm", "music", "timing", "fixed"],
+  "camera": { "rig": "fixed", "at": [0, 5, 5], "look": [0, 0, -6] },
+  "inputs": { "lane0": "a|j", "lane1": "s|k", "lane2": "d|l" },
+  "tunables": { "bpm": 120, "leadBeats": 4, "noteSpeed": 8, "laneWidth": 1.6, "window": 0.12, "perfect": 0.05, "goodPoints": 1, "perfectPoints": 2, "maxMisses": 20 },
+  "state": { "score": 0, "combo": 0, "best": 0, "misses": 0, "beat": -1 },
+  "sky": 5,
+  "bot": "auto",
+  "systems": [
+    "systems/move/pads.js",
+    "systems/gameplay/notes.js",
+    "systems/gameplay/judge.js",
+    "systems/gameplay/misses.js",
+    "systems/ui/hud.js"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "id": "horde",
+  "title": "Horde",
+  "goal": "Survive the waves. You fire at the nearest enemy by yourself; pick up the gems they drop.",
+  "tags": ["survive", "waves", "auto-attack", "top-down"],
+  "camera": { "rig": "follow", "target": "player", "height": 16, "distance": 10 },
+  "inputs": { "move": "wasd|arrows" },
+  "tunables": { "speed": 5, "enemySpeed": 2.2, "spawnEvery": 1.2, "fireEvery": 0.45, "range": 9, "boltSpeed": 16, "touchDamage": 1.5, "arena": 22 },
+  "state": { "score": 0, "hp": 10, "wave": 1 },
+  "sky": 7,
+  "systems": [
+    "systems/move/walk.js",
+    "systems/gameplay/waves.js",
+    "systems/gameplay/chase.js",
+    "systems/gameplay/shoot.js",
+    "systems/gameplay/hurt.js",
+    "systems/gameplay/collect.js",
+    "systems/ui/hud.js"
+  ]
+}

@@ -1,0 +1,142 @@
+// tabgame rendering (docs/GAMESTUDIO.md): three.js objects made from prefab specs,
+// camera rigs, and the per-frame sync from entities to objects. Art is data:
+// a prefab is shapes with sizes and palette colors (prefabs.js), and the palette
+// is style.json, so an art edit rebuilds meshes without touching game state.
+import * as THREE from 'three';
+
+const geoCache = new Map();
+function geometry(shape, size = []) {
+  const k = `${shape}:${size.join(',')}`;
+  if (geoCache.has(k)) return geoCache.get(k);
+  const [a = 1, b = a, c = a] = size;
+  let g;
+  switch (shape) {
+    case 'sphere': g = new THREE.SphereGeometry(a / 2, 16, 12); break;
+    case 'cylinder': g = new THREE.CylinderGeometry(a / 2, a / 2, b, 16); break;
+    case 'cone': g = new THREE.ConeGeometry(a / 2, b, 16); break;
+    case 'capsule': g = new THREE.CapsuleGeometry(a / 2, Math.max(0.01, b - a), 6, 12); break;
+    case 'plane': g = new THREE.PlaneGeometry(a, b).rotateX(-Math.PI / 2); break;
+    case 'torus': g = new THREE.TorusGeometry(a / 2, (b ?? a / 4) / 2, 10, 24); break;
+    case 'ring': g = new THREE.RingGeometry(a / 4, a / 2, 24).rotateX(-Math.PI / 2); break;
+    case 'box': default: g = new THREE.BoxGeometry(a, b, c); break;
+  }
+  geoCache.set(k, g);
+  return g;
+}
+
+/** A palette index (style.json `palette`) or a CSS color. */
+export function colorOf(c, palette = []) {
+  if (typeof c === 'number' && Number.isInteger(c) && c >= 0 && c < 64) return new THREE.Color(palette[c] ?? '#ff00ff');
+  return new THREE.Color(c ?? '#cccccc');
+}
+
+/** An Object3D for a prefab spec: { shape, size, color, emissive?, parts?: [{shape,size,color,at,rot}] , hidden? } */
+export function buildObject(spec = {}, palette = []) {
+  const group = new THREE.Group();
+  const parts = spec.parts ?? (spec.shape || spec.color !== undefined ? [{ shape: spec.shape ?? 'box', size: spec.size, color: spec.color, emissive: spec.emissive, at: spec.at, rot: spec.rot, opacity: spec.opacity }] : []);
+  for (const p of parts) {
+    const mat = new THREE.MeshStandardMaterial({ color: colorOf(p.color, palette), roughness: p.roughness ?? 0.8, metalness: p.metalness ?? 0 });
+    if (p.emissive !== undefined) mat.emissive = colorOf(p.emissive, palette);
+    if (p.opacity !== undefined && p.opacity < 1) { mat.transparent = true; mat.opacity = p.opacity; }
+    mat.userData.paletteIndex = { color: p.color, emissive: p.emissive };
+    const m = new THREE.Mesh(geometry(p.shape ?? 'box', p.size ?? [1, 1, 1]), mat);
+    if (p.at) m.position.set(...p.at);
+    if (p.rot) m.rotation.set(...p.rot);
+    group.add(m);
+  }
+  if (spec.hidden) group.visible = false;
+  return group;
+}
+
+/** Re-color every material that names a palette index (a style.json edit). */
+export function repaint(root, palette) {
+  root.traverse((o) => {
+    const idx = o.material?.userData?.paletteIndex;
+    if (!idx) return;
+    if (typeof idx.color === 'number') o.material.color.copy(colorOf(idx.color, palette));
+    if (typeof idx.emissive === 'number') o.material.emissive.copy(colorOf(idx.emissive, palette));
+  });
+}
+
+export class View {
+  constructor({ renderer = null, aspect = 16 / 9 } = {}) {
+    this.renderer = renderer;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 500);
+    this.camera.position.set(0, 10, 10);
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 1.1);
+    this.sun = new THREE.DirectionalLight(0xffffff, 1.4);
+    this.sun.position.set(8, 16, 6);
+    this.scene.add(this.hemi, this.sun);
+    this.rig = { rig: 'follow', target: 'player', height: 12, distance: 10 };
+    this.camPos = new THREE.Vector3(0, 10, 10);
+    this.camLook = new THREE.Vector3();
+  }
+
+  setSky(c, palette) { this.scene.background = colorOf(c, palette); }
+  repaint(palette) { repaint(this.scene, palette); }
+
+  attach(e, prefabSpec, palette) {
+    const obj = buildObject(prefabSpec, palette);
+    obj.userData.entity = e.id;
+    e.obj = obj;
+    this.scene.add(obj);
+    this.sync(e);
+  }
+  detach(e) { if (e.obj) { this.scene.remove(e.obj); e.obj = null; } }
+
+  /** Rebuild the objects of entities of `prefab` (an art edit), keeping their transforms. */
+  rebuild(entities, prefab, spec, palette) {
+    let n = 0;
+    for (const e of entities) if (e.prefab === prefab) { this.detach(e); this.attach(e, spec, palette); n++; }
+    return n;
+  }
+
+  sync(e) {
+    const o = e.obj;
+    if (!o) return;
+    o.position.set(e.pos.x, e.pos.y, e.pos.z);
+    o.rotation.set(e.rot.x, e.rot.y, e.rot.z);
+    o.scale.set(e.scale.x, e.scale.y, e.scale.z);
+  }
+
+  /** Camera rigs (game.json `camera`): follow, chase, fixed, orbit, side, iso, fps. */
+  updateCamera(target, dt, t) {
+    const r = this.rig;
+    const tp = target ? new THREE.Vector3(target.pos.x, target.pos.y, target.pos.z) : new THREE.Vector3();
+    const want = new THREE.Vector3();
+    const look = tp.clone();
+    switch (r.rig) {
+      case 'fixed': want.set(...(r.at ?? [0, 14, 12])); look.set(...(r.look ?? [0, 0, 0])); break;
+      case 'side': want.set(tp.x, tp.y + (r.height ?? 2), tp.z + (r.distance ?? 14)); break;
+      case 'iso': want.set(tp.x + (r.distance ?? 12), tp.y + (r.height ?? 12), tp.z + (r.distance ?? 12)); break;
+      case 'orbit': { const a = t * (r.speed ?? 0.2); want.set(tp.x + Math.sin(a) * (r.distance ?? 12), tp.y + (r.height ?? 8), tp.z + Math.cos(a) * (r.distance ?? 12)); break; }
+      case 'chase': { const yaw = target?.rot.y ?? 0; want.set(tp.x - Math.sin(yaw) * (r.distance ?? 6), tp.y + (r.height ?? 3), tp.z - Math.cos(yaw) * (r.distance ?? 6)); look.set(tp.x + Math.sin(yaw) * 4, tp.y + 1, tp.z + Math.cos(yaw) * 4); break; }
+      case 'fps': { const yaw = target?.rot.y ?? 0; want.set(tp.x, tp.y + (r.height ?? 1.6), tp.z); look.set(tp.x + Math.sin(yaw), tp.y + (r.height ?? 1.6), tp.z + Math.cos(yaw)); break; }
+      case 'follow': default: want.set(tp.x, tp.y + (r.height ?? 12), tp.z + (r.distance ?? 10)); break;
+    }
+    const k = r.rig === 'fps' || r.rig === 'fixed' ? 1 : 1 - Math.exp(-dt * (r.stiffness ?? 6));
+    this.camPos.lerp(want, k);
+    this.camLook.lerp(look, k);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+  }
+
+  /** Draw into the renderer, or into a viewport of a shared one (the wall, tiles). */
+  render(viewport = null) {
+    if (!this.renderer) return;
+    if (viewport) {
+      const { x, y, w, h } = viewport;
+      this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+      this.renderer.setViewport(x, y, w, h); this.renderer.setScissor(x, y, w, h); this.renderer.setScissorTest(true);
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** The scene as compact text for an agent (game scene): object counts and the camera. */
+  digest() {
+    let meshes = 0, tris = 0;
+    this.scene.traverse((o) => { if (o.isMesh) { meshes++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+    return { meshes, triangles: Math.round(tris), camera: this.camera.position.toArray().map((n) => Math.round(n * 10) / 10) };
+  }
+}

@@ -8,6 +8,7 @@ import { hotswapLiveModules, hotswapSource } from './vite-plugin-hotswap';
 import { isogitPackOffMainThread } from './vite-plugin-isogit';
 import { siteApps } from './vite-plugin-apps';
 import { precompress } from './vite-plugin-precompress';
+import { games } from './vite-plugin-games';
 import { execSync } from 'child_process';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -59,6 +60,7 @@ export default defineConfig({
     hotswapSource(__dirname, buildSha),
     siteApps(),
     precompress(),
+    games(),
   ],
   build: {
     target: 'es2022',

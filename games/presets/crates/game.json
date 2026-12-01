@@ -1,0 +1,18 @@
+{
+  "id": "crates",
+  "title": "Crates",
+  "goal": "Push every crate onto a glowing pad. You can push, never pull. Hold R to reset the level.",
+  "tags": ["sokoban", "puzzle", "grid", "top-down"],
+  "camera": { "rig": "fixed", "at": [4.5, 11, 9], "look": [4.5, 0, 3.2] },
+  "inputs": { "move": "wasd|arrows", "reset": "r" },
+  "tunables": { "stepTime": 0.18, "resetHold": 0.5 },
+  "state": { "score": 0, "moves": 0, "pushes": 0 },
+  "sky": 5,
+  "bot": "auto",
+  "systems": [
+    "systems/move/step.js",
+    "systems/gameplay/pads.js",
+    "systems/gameplay/reset.js",
+    "systems/ui/hud.js"
+  ]
+}

@@ -51,6 +51,14 @@ export class Audio {
 
   setSfx(table) { this.sfx = table ?? {}; }
 
+  /** Play through this AudioContext from now on (made on the first click: browsers require it). */
+  setContext(ctx) {
+    this.ctx = ctx;
+    this.master = ctx.createGain();
+    this.master.gain.value = 0.5;
+    this.master.connect(ctx.destination);
+  }
+
   /** Play a sound effect by name (sfx.js). Unknown names are counted, so coverage reports find them. */
   play(name, { at = null, volume = 1 } = {}) {
     this.plays[name] = (this.plays[name] ?? 0) + 1;

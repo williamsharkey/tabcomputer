@@ -1,18 +1,18 @@
 /**
- * Game Studio's runtime (public/games/runtime, docs/GAMESTUDIO.md), headless:
+ * Game Studio's runtime (games/runtime, docs/GAMESTUDIO.md), headless:
  * a preset opened in Node with linkedom and the recording WebGL2 context
- * (public/games/tools), played by a bot, and edited while it runs.
+ * (games/tools), played by a bot, and edited while it runs.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, cpSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-ignore plain JS modules
-import { openGame, playGame } from '../../../public/games/tools/node.mjs';
+import { openGame, playGame } from '../../../games/tools/node.mjs';
 // @ts-ignore
-import { Signals, templateOf, World, Audio, replayer, botFor } from '../../../public/games/runtime/index.js';
+import { Signals, templateOf, World, Audio, replayer, botFor } from '../../../games/runtime/index.js';
 
-const PRESETS = decodeURIComponent(new URL('../../../public/games/presets/', import.meta.url).pathname);
+const PRESETS = decodeURIComponent(new URL('../../../games/presets/', import.meta.url).pathname);
 const copyOf = (id: string) => { const d = mkdtempSync(join(tmpdir(), `tg-${id}-`)); cpSync(join(PRESETS, id), d, { recursive: true }); return d; };
 const edit = (dir: string, rel: string, fn: (s: string) => string) => writeFileSync(join(dir, rel), fn(readFileSync(join(dir, rel), 'utf8')));
 

@@ -346,6 +346,12 @@ export function bootDesktop(deps: DesktopDeps): Desktop {
       launch: lazy(() => import('./apps/linux')),
     });
   }
+  // Game Studio (docs/GAMESTUDIO.md): three.js games from presets, live, with agents
+  apps.push({
+    id: 'gamestudio', name: 'Game Studio', icon: ICONS.notebook, order: 7,
+    glyph: 'M6 9h12a3 3 0 0 1 3 3v3a3 3 0 0 1-5.4 1.8L14 15h-4l-1.6 1.8A3 3 0 0 1 3 15v-3a3 3 0 0 1 3-3zM8 11v3M6.5 12.5h3M15.5 12h.01M17.5 13.5h.01',
+    launch: lazy(() => import('./apps/gamestudio')),
+  });
   for (const a of apps) wm.registerApp(a);
 
   // Terminal programs as apps

@@ -27,7 +27,7 @@ node skills/eval/run.mjs --dry      # checks only, no model: every task must fai
 ```
 
 `skills/eval/tasks.mjs` holds the tasks: a role, a fixture (a preset, a combined pair, or an
-empty folder), a prompt, and a check that loads the result headlessly (public/games/tools) and
+empty folder), a prompt, and a check that loads the result headlessly (games/tools) and
 measures what the game now does: speeds, colors, sounds played, HUD text, watches fired,
 whether a new game plays. A run copies the fixture and the skills into a fresh folder and runs
 `claude -p` there with Bash limited to `node`. Results go to `skills/eval/results/<tag>.jsonl`;

@@ -7,13 +7,13 @@ import { mkdtempSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-ignore plain JS modules
-import { playGame, openGame } from '../../../public/games/tools/node.mjs';
+import { playGame, openGame } from '../../../games/tools/node.mjs';
 // @ts-ignore
-import { loadPreset, writeGame } from '../../../public/games/tools/folders.mjs';
+import { loadPreset, writeGame } from '../../../games/tools/folders.mjs';
 // @ts-ignore
-import { combine, cheapVariant, fingerprint, tooClose, nextBatch } from '../../../public/games/runtime/index.js';
+import { combine, cheapVariant, fingerprint, tooClose, nextBatch } from '../../../games/runtime/index.js';
 
-const PRESETS = decodeURIComponent(new URL('../../../public/games/presets/', import.meta.url).pathname);
+const PRESETS = decodeURIComponent(new URL('../../../games/presets/', import.meta.url).pathname);
 const ids = readdirSync(PRESETS).filter((d) => existsSync(join(PRESETS, d, 'game.json'))).sort();
 const tmp = (name: string) => mkdtempSync(join(tmpdir(), `tg-${name}-`));
 

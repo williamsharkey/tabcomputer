@@ -27,7 +27,7 @@ function hook() {
 /** linkedom: from the nearest node_modules, else tabcomputer's test suite's copy. */
 async function linkedom() {
   try { return await import('linkedom'); } catch {}
-  return import(new URL('../../../tests/node_modules/linkedom/esm/index.js', import.meta.url).href);
+  return import(new URL('../../tests/node_modules/linkedom/esm/index.js', import.meta.url).href);
 }
 
 /** Open the game in `dir`. opts: { render: true, seed: 1, intervals, send(channel, line) } */

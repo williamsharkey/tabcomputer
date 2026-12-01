@@ -7,9 +7,9 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 // @ts-ignore plain JS module
-import { playGame } from '../../../public/games/tools/node.mjs';
+import { playGame } from '../../../games/tools/node.mjs';
 
-const PRESETS = decodeURIComponent(new URL('../../../public/games/presets/', import.meta.url).pathname);
+const PRESETS = decodeURIComponent(new URL('../../../games/presets/', import.meta.url).pathname);
 const ids = readdirSync(PRESETS).filter((d) => existsSync(join(PRESETS, d, 'game.json'))).sort();
 
 describe('the presets', () => {

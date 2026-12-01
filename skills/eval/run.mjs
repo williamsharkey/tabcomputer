@@ -13,12 +13,12 @@ import { mkdirSync, cpSync, writeFileSync, readFileSync, appendFileSync, existsS
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { TASKS } from './tasks.mjs';
-import { openGame, playGame } from '../../public/games/tools/node.mjs';
-import { loadPreset, writeGame } from '../../public/games/tools/folders.mjs';
-import { combine, botFor } from '../../public/games/runtime/index.js';
+import { openGame, playGame } from '../../games/tools/node.mjs';
+import { loadPreset, writeGame } from '../../games/tools/folders.mjs';
+import { combine, botFor } from '../../games/runtime/index.js';
 
 const ROOT = decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/\/$/, '');
-const GAMES = join(ROOT, 'public/games');
+const GAMES = join(ROOT, 'games');
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const models = opt('models', 'claude-haiku-5-5').split(',');

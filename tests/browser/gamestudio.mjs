@@ -1,0 +1,108 @@
+// Game Studio (docs/GAMESTUDIO.md) in Chromium: the wall, Go, live edits, shots,
+// Refresh Scene, tiles and the agents' overlay. Needs a build and a server:
+//   npm run build && PORT=5311 STATIC_DIR=$PWD/dist node server.mjs &
+//   node tests/browser/gamestudio.mjs [http://localhost:5311/] [--shots DIR]
+// Prints the times and the wall's frame time and memory. Exits 1 if a check fails.
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromiumPath, loadPlaywright } from './_browser.mjs';
+const { chromium } = loadPlaywright();
+const args = process.argv.slice(2);
+const opt = (name) => { const i = args.indexOf(name); return i < 0 ? undefined : args.splice(i, 2)[1]; };
+const shots = opt('--shots');
+const base = args[0] || 'http://localhost:5311/';
+if (shots) mkdirSync(shots, { recursive: true });
+let failures = 0;
+const check = (ok, what, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${!ok && detail ? `: ${detail}` : ''}`); if (!ok) failures++; };
+const shot = async (page, name) => { if (shots) await page.screenshot({ path: join(shots, `${name}.png`) }); };
+
+const browser = await chromium.launch({ executablePath: chromiumPath('/opt/pw-browsers/chromium'), args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
+const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+const page = await ctx.newPage();
+page.on('pageerror', (e) => console.log('[pageerror]', e.message));
+page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('[console]', m.text().slice(0, 300)); });
+const sh = (cmd) => page.evaluate(async (cmd) => {
+  let out = '';
+  const s = Object.assign(window.__tabcomputer.shell.fork(), { terminal: null });
+  s.cwd = '/home/user';
+  const code = await s.execute(cmd, (x) => { out += x; }, (x) => { out += x; });
+  return { out: out.replace(/\r\n/g, '\n').trim(), code };
+}, cmd);
+const studio = (fn) => page.evaluate(fn);
+
+try {
+  await page.goto(base);
+  await page.waitForFunction(() => window.__tabcomputer?.terminal && !document.querySelector('.sd-booting'), null, { timeout: 90_000 });
+
+  // the welcome card would sit over the studio
+  await page.evaluate(() => { const kill = () => document.querySelector('.sd-welcome')?.remove(); kill(); setInterval(kill, 200); });
+  // the wall
+  const t0 = Date.now();
+  await sh('game');
+  await page.waitForFunction(() => /games, one WebGL context/.test(document.querySelector('.sd-gamestudio .gs-badge')?.textContent ?? ''), null, { timeout: 60_000 });
+  console.log(`wall up in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  await page.waitForTimeout(3000);
+  const wall = await studio(() => ({
+    tiles: document.querySelectorAll('.sd-gamestudio .gs-huds > div').length,
+    badge: document.querySelector('.sd-gamestudio .gs-badge').textContent,
+    heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
+  }));
+  check(wall.tiles >= 20, `the wall shows ${wall.tiles} live presets`, wall.badge);
+  console.log(`wall JS heap ${wall.heapMB} MB`);
+  await shot(page, 'wall');
+
+  // pick the first two, Go
+  const box = await page.locator('.sd-gamestudio .gs-canvas').boundingBox();
+  await page.mouse.move(box.x + 30, box.y + 30); await page.mouse.click(box.x + 30, box.y + 30);
+  await page.mouse.move(box.x + box.width * 0.4, box.y + 30); await page.mouse.click(box.x + box.width * 0.4, box.y + 30);
+  await page.locator('.sd-gamestudio [data-act=go]').click();
+  await page.waitForFunction(() => document.querySelector('.sd-gamestudio')?.dataset.startMs || /could not start/.test(document.querySelector('.sd-gamestudio .gs-badge')?.textContent ?? ''), null, { timeout: 30_000 })
+    .catch(async () => { throw new Error(`no start; the studio says: ${await studio(() => document.querySelector('.sd-gamestudio .gs-badge')?.textContent + ' | ' + document.querySelector('.sd-gamestudio .gs-picks')?.textContent)}`); });
+  const started = await studio(() => document.querySelector('.sd-gamestudio .gs-badge').textContent);
+  if (/could not start/.test(started)) throw new Error(started);
+  const goMs = await studio(() => Number(document.querySelector('.sd-gamestudio').dataset.startMs));
+  console.log(`Go to playing (copy/combine, install skills, load, first frame): ${goMs} ms`);
+  check(goMs < 3000, 'Go starts the game within 3 s', `${goMs} ms`);
+  await page.waitForTimeout(1500);
+  await shot(page, 'play');
+
+  // a live edit: the state survives, the edit lands as a system swap
+  const dir = (await sh('ls -d ~/games/*/ | head -1')).out.replace(/\/$/, '');
+  const st1 = JSON.parse((await sh('game state')).out);
+  const sys = JSON.parse((await sh(`cat ${dir}/game.json`)).out).systems.find((s) => s.includes('/move/'));
+  await sh(`sed -i 's/g.tune.speed/(g.tune.speed * 1.5)/' ${dir}/${sys}`);
+  await page.waitForTimeout(600);
+  const edits = (await sh('game edits')).out;
+  check(new RegExp(`${sys.replace(/[./]/g, '\\$&')}: system`).test(edits), 'saving a system swaps it into the running game', edits);
+  const st2 = JSON.parse((await sh('game state')).out);
+  check(st2.t > st1.t && st2.frames > st1.frames, 'the game kept running through the edit (no reload)', `${st1.t} → ${st2.t}`);
+
+  // shot, refresh, signals
+  const s = await sh('game shot /tmp/s.png && ls -la /tmp/s.png');
+  check(s.code === 0 && / \d{4,} /.test(s.out), 'game shot writes a PNG', s.out);
+  const r = await sh('game refresh --keep player');
+  check(/refreshed in [\d.]+ ms/.test(r.out), 'Refresh Scene', r.out);
+
+  // tiles
+  await page.locator('.sd-gamestudio [data-mode=tiles]').click();
+  await page.waitForFunction(() => /\d+ variants/.test(document.querySelector('.sd-gamestudio .gs-badge')?.textContent ?? ''), null, { timeout: 120_000 }).catch(() => {});
+  const tiles = await studio(() => document.querySelectorAll('.sd-gamestudio .gs-huds > div').length);
+  check(tiles >= 8, `tile mode shows ${tiles} variants (8 asked)`);
+  await shot(page, 'tiles');
+
+  // the agents' overlay
+  await page.locator('.sd-gamestudio [data-mode=play]').click();
+  await page.locator('.sd-gamestudio [data-act=agents]').click();
+  await page.waitForFunction(() => document.querySelector('.sd-gamestudio .gs-overlay')?.style.display === 'flex', null, { timeout: 5000 });
+  const rows = () => [...document.querySelectorAll('.sd-gamestudio .gs-terms .xterm-rows > div')].map((r) => r.textContent).join('\n');
+  await page.waitForFunction((src) => new Function(`return (${src})()`)().match(/Claude Code|❯/), rows.toString(), { timeout: 120_000 }).catch(() => {});
+  const ov = await studio(rows);
+  check(/Claude Code|❯/.test(ov), "the overlay runs Claude Code over the game, in the game's folder", ov.trim().slice(-400));
+  await shot(page, 'agents');
+} catch (e) {
+  check(false, 'the run', e?.stack || String(e));
+} finally {
+  await browser.close();
+}
+console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
+process.exit(failures ? 1 : 0);

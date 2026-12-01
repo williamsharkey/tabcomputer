@@ -67,7 +67,9 @@ export class View {
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 1.1);
     this.sun = new THREE.DirectionalLight(0xffffff, 1.4);
     this.sun.position.set(8, 16, 6);
-    this.scene.add(this.hemi, this.sun);
+    // a lantern at the eye for first-person rigs: near walls lit, far ones fading, so a dim corridor reads
+    this.lamp = new THREE.PointLight(0xfff1d6, 0, 16, 1.2);
+    this.scene.add(this.hemi, this.sun, this.lamp);
     this.rig = { rig: 'follow', target: 'player', height: 12, distance: 10 };
     this.camPos = new THREE.Vector3(0, 10, 10);
     this.camLook = new THREE.Vector3();
@@ -154,6 +156,8 @@ export class View {
     this.camPos.lerp(want, k);
     this.camLook.lerp(look, k);
     this.camera.position.copy(this.camPos);
+    this.lamp.intensity = r.rig === 'fps' ? (r.lamp ?? 6) : 0;
+    if (r.rig === 'fps') this.lamp.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
   }
 

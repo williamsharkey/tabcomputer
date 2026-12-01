@@ -59,6 +59,8 @@ The runtime draws what games used to each write for themselves (`games/runtime/c
   view (no GPU needed): `view at the start: ground 82% · sky 12% · stone 3%`, with a WARNING when
   something is right in front of the camera (a player facing a wall), the player is outside the
   view, or a camera looking out sees only sky.
+- **A lantern** at the eye for `fps` cameras (`camera.lamp`, default 6; 0 turns it off), so a
+  dim corridor reads near to far.
 - **A tall view**: a portrait phone widens the camera's field of view (up to 100°) so the level
   keeps the width a 4:3 view sees; the HUD wraps.
 

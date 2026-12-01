@@ -17,8 +17,10 @@ resetting it. Never write a game loop, a renderer or `requestAnimationFrame`: wr
 2. Make all the edits for one step, then run `game test .` once. Don't read back a file you
    just wrote.
 3. Stop when `game test .` exits 0 and its numbers show the change working (events, score,
-   entity counts). Then answer the player in at most 4 short lines: what changed and what to
-   try. They are playing it live; don't describe the code.
+   entity counts). Then answer the player in 1–3 plain sentences: what changed and what to
+   try. No headings, lists, file names or test output; they are playing it live. Like:
+   "Zombies now get 30% faster every wave, and the wave number shows top left. Try to last
+   to wave 3." Add one more sentence only for a choice they may want changed.
 
 ## The folder
 

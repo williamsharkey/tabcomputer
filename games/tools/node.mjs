@@ -31,6 +31,8 @@ async function linkedom() {
 }
 
 /** Open the game in `dir`. opts: { render: true, seed: 1, intervals, send(channel, line) } */
+let opens = 0;
+
 export async function openGame(dir, opts = {}) {
   hook();
   dir = resolvePath(dir);
@@ -49,9 +51,12 @@ export async function openGame(dir, opts = {}) {
     view = new View({ renderer, aspect: 640 / 360 });
   }
   const signals = [];
+  const opened = ++opens;
   const io = {
     read: (rel) => readFile(join(dir, rel), 'utf8'),
-    load: (rel, v) => import(`${pathToFileURL(join(dir, rel)).href}?v=${v}`),
+    // a fresh module for every open: Node caches by URL, and a folder edited between two opens
+    // (an agent's next turn) must not get the first open's code
+    load: (rel, v) => import(`${pathToFileURL(join(dir, rel)).href}?v=${v}&o=${opened}`),
   };
   const has = async (rel) => { try { await access(join(dir, rel)); return true; } catch { return false; } };
   const loaded = await loadGame(io, {

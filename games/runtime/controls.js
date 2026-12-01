@@ -80,9 +80,9 @@ export class Controls {
   }
   stick(action, side, raised) {
     const d = this.doc, R = 56;
-    const base = css(d.createElement('div'), `position:absolute;${side}:22px;bottom:${raised ? 170 : 26}px;width:${R * 2}px;height:${R * 2}px;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.35);pointer-events:auto;touch-action:none`);
+    const base = css(d.createElement('div'), `position:absolute;${side}:22px;bottom:${raised ? 170 : 26}px;width:${R * 2}px;height:${R * 2}px;border-radius:50%;background:rgba(10,12,20,.28);border:2px solid rgba(255,255,255,.6);box-shadow:0 0 0 1px rgba(0,0,0,.25);pointer-events:auto;touch-action:none`);
     base.className = `tg-stick tg-stick-${action}`;
-    const knob = css(d.createElement('div'), `position:absolute;left:${R - 24}px;top:${R - 24}px;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.55)`);
+    const knob = css(d.createElement('div'), `position:absolute;left:${R - 24}px;top:${R - 24}px;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.75);box-shadow:0 1px 3px rgba(0,0,0,.4)`);
     base.appendChild(knob);
     this.pad.appendChild(base);
     let id = null;
@@ -105,11 +105,11 @@ export class Controls {
     // the first (main) button biggest, bottom right; the others in an arc above and left of it
     const spots = twoSticks ? [[22, 26], [22, 112], [104, 26], [104, 112]] : [[26, 30], [112, 22], [24, 118], [104, 104]];
     const [right, bottom] = spots[k];
-    const b = css(d.createElement('div'), `position:absolute;right:${right}px;bottom:${bottom}px;width:${size}px;height:${size}px;border-radius:50%;background:rgba(255,255,255,.22);border:2px solid rgba(255,255,255,.5);display:flex;align-items:center;justify-content:center;text-align:center;font-size:${size > 70 ? 14 : 12}px;pointer-events:auto;touch-action:none;text-shadow:0 1px 2px #000`);
+    const b = css(d.createElement('div'), `position:absolute;right:${right}px;bottom:${bottom}px;width:${size}px;height:${size}px;border-radius:50%;background:rgba(10,12,20,.38);border:2px solid rgba(255,255,255,.7);box-shadow:0 0 0 1px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;text-align:center;font-size:${size > 70 ? 14 : 12}px;pointer-events:auto;touch-action:none;text-shadow:0 1px 2px #000`);
     b.className = `tg-btn tg-btn-${item.action}`;
     b.textContent = item.label;
     this.pad.appendChild(b);
-    const on = (v) => { if (v) this.game.input.virtual.set(item.action, true); else this.game.input.virtual.delete(item.action); b.style.background = v ? 'rgba(255,255,255,.5)' : 'rgba(255,255,255,.22)'; if (v) this.moved = true; };
+    const on = (v) => { if (v) this.game.input.virtual.set(item.action, true); else this.game.input.virtual.delete(item.action); b.style.background = v ? 'rgba(255,255,255,.55)' : 'rgba(10,12,20,.38)'; if (v) this.moved = true; };
     this.listen(b, 'pointerdown', (e) => { b.setPointerCapture?.(e.pointerId); on(true); e.preventDefault?.(); });
     this.listen(b, 'pointerup', () => on(false)); this.listen(b, 'pointercancel', () => on(false));
   }

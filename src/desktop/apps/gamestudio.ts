@@ -479,7 +479,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
       const sys = S.TEXTS.systemPrompt(role);
       term.startPane();
       // the first message waits in the queue (a sign-in on first use would swallow a prompt given on the command line)
-      term.injectInput(`claude --append-system-prompt ${JSON.stringify(sys)}\r`);
+      term.injectInput(`claude --append-system-prompt ${JSON.stringify(sys)} --disallowedTools ${S.TEXTS.UNUSED_TOOLS.join(' ')}\r`);
     }
     for (const [r, x] of terms) { x.pane.style.display = r === role ? 'block' : 'none'; x.tab.style.opacity = r === role ? '1' : '.85'; }
     if (firstPrompt) t.queue.push(firstPrompt.replace(/\s+/g, ' ').trim());

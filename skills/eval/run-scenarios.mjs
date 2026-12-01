@@ -40,7 +40,7 @@ const h = {
 };
 
 // what the studio writes and says (games/tools/texts.js)
-import { CLAUDE_MD, systemPrompt, goMessage, promptFile } from '../../games/tools/texts.js';
+import { CLAUDE_MD, systemPrompt, goMessage, promptFile, UNUSED_TOOLS } from '../../games/tools/texts.js';
 const SYSTEM = systemPrompt('master');
 const firstMessage = goMessage;
 
@@ -65,6 +65,7 @@ function claude(dir, message, session) {
   const a = ['-p', message, '--model', model, '--output-format', 'json', '--max-turns', maxTurns,
     '--append-system-prompt', SYSTEM, '--permission-mode', 'acceptEdits', '--setting-sources', 'project',
     '--allowedTools', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Skill', 'Bash(game:*)', 'Bash(node:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(grep:*)', 'Bash(head:*)', 'Bash(sed -n:*)'];
+  a.push('--disallowedTools', ...UNUSED_TOOLS);
   if (session) a.push('--resume', session);
   const r = spawnSync('claude', a, { cwd: dir, env, encoding: 'utf8', timeout: 20 * 60_000, maxBuffer: 64 * 1024 * 1024 });
   let out = {};

@@ -34,8 +34,29 @@ list of systems, the bot that plays it), `prefabs.js` (art as shapes and palette
 `setup.js` (the level, every spawn keyed), `systems/move/*.js` (one movement scheme),
 `systems/gameplay/*.js` (rules), `systems/ui/*.js` (the HUD), `sfx.js`, `music.js`,
 `style.json` (eight palette colors with fixed meanings: ground, foliage, light, player, danger,
-dark, pickup, sky), and optionally `signals.json` (watches and filters). Every system is
-`export default function name(g, dt)`. `skills/tabgame/SKILL.md` is the full reference.
+dark, pickup, sky), and optionally `signals.json` (watches and filters) and `bot.js` (how the
+game plays itself, for games no stock bot can play: `game test` and the wall use it). Every
+system is `export default function name(g, dt)`. `skills/tabgame/SKILL.md` is the full reference.
+
+`game info` prints a folder in about 20 lines (`games/tools/info.js`): inputs, tunables, state,
+every system with its first comment line, prefabs with their tags, what the level holds. Agents
+read it instead of opening every file; combining keeps each system's own first comment.
+
+## What every game gets
+
+The runtime draws what games used to each write for themselves (`games/runtime/controls.js`):
+
+- **Controls** from game.json `inputs` (labels from `labels`, else the action's name): a card
+  with the goal and the keys at the start (H shows it again; it fades once the player moves),
+  and on a touch screen a stick per axis action and a big button per button action, through
+  `Input.virtual`, so systems see the same `axis()` and `held()`. The studio, published pages
+  and `look.mjs` use it.
+- **The end screen**: `g.end(reason)` shows the reason, the score and the best score (kept in
+  `g.saved.best`), and Play again (R on a keyboard).
+- **`g.saved`**: values kept across restarts and, through the host's store (localStorage),
+  reloads.
+- **A tall view**: a portrait phone widens the camera's field of view (up to 100°) so the level
+  keeps the width a 4:3 view sees; the HUD wraps.
 
 ## Editing keeps the game running
 
@@ -124,4 +145,20 @@ Four tiers, cheapest first:
 `tests/tests/shiro-vitest/gamestudio-*.test.ts` run tiers 0–2: every preset plays with its bot,
 edits keep state, replays are exact, every pair of presets combines and runs. A headless run
 plays at several hundred to two thousand times real time. `tests/browser/gamestudio.mjs` is
-tier 3.
+tier 3, and `node games/tools/look.mjs DIR [--out SHOTS]` is tier 3 for one game: Chrome at
+desktop and phone sizes, screenshots, and what a person would notice (it draws, the keys and the
+touch stick move or turn the player, the buttons press, nothing scrolls, the HUD is clear of the
+controls).
+
+## Scenarios: what people ask, played by a model
+
+`skills/eval/scenarios.mjs` holds ten things people do in the studio (a zombie lawnmower from
+two presets, Mole Daddy from three and then "too hard", a no-lose game for a 5-year-old, kart
+drift and then "on my phone", a candy restyle that must not change the rules, tense music with a
+proximity heartbeat, a freeze to fix, a key-and-door maze, a timer/best/GAME OVER HUD, a new
+game from one sentence). `skills/eval/run-scenarios.mjs` plays them as the studio does: the
+folder Go makes, the same CLAUDE.md, PROMPT.md, system prompt and first message
+(`games/tools/texts.js`, shared with the studio), follow-ups in the same session, and `game` on
+the PATH (`games/tools/bin/game`). Each turn is checked by what the game does, by `game test`,
+and on the last turn by `look.mjs`; cost, time, model calls and context are recorded.
+`--dry` runs the checks on the untouched folders, where every one must fail.

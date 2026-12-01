@@ -13,6 +13,12 @@ export const ROLE_FILES = {
   level: 'setup.js', ui: 'systems/ui', errors: 'fixes and signals.json filters', watcher: 'signals.json watches',
 };
 
+/**
+ * Tools a game agent never uses: left out of every model call (about 3,000 tokens each, 15%
+ * of a call's context; measured 2026-12-01 with Claude Code 2.1.316)
+ */
+export const UNUSED_TOOLS = ['WebFetch', 'WebSearch', 'NotebookEdit', 'Task', 'Agent', 'TodoWrite', 'ExitPlanMode', 'EnterPlanMode', 'KillShell', 'BashOutput', 'SlashCommand'];
+
 /** An agent's appended system prompt */
 export const systemPrompt = (role) => `You are the ${role} agent of this tabgame game. Use the tabgame skill and the game-${role} skill. You own: ${ROLE_FILES[role]}. Test every change with: game test .`;
 

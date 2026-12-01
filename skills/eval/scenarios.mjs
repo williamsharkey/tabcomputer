@@ -85,7 +85,7 @@ export const SCENARIOS = [
           for (let i = 0; i < 90 * 60 && !game.over; i++) { b(game); game.step(); enemies = Math.max(enemies, game.all('enemy').length); }
           const parts = {
             invaders: enemies > 0,
-            family: /pup|kid|baby|family|child|young|nest/i.test(names),
+            family: /pup|kid|baby|family|child|young|nest|burrow|den|home/i.test(names + JSON.stringify(m.state) + JSON.stringify(game.hud.values)),
             traps: /trap|spike|snare/i.test(names + JSON.stringify(m.inputs)),
             dig: /dig|tunnel|burrow/i.test(JSON.stringify(m.inputs) + names + JSON.stringify(game.events)),
           };

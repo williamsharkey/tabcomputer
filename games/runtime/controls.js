@@ -9,7 +9,7 @@
 /** How a binding word reads to a player */
 const WORD = { wasd: 'WASD', arrows: 'arrows', space: 'Space', shift: 'Shift', enter: 'Enter', mouse: 'click', mouse2: 'right-click' };
 const say = (spec) => String(spec).split('|').map((w) => w.trim().toLowerCase()).filter(Boolean).map((w) => WORD[w] ?? w.toUpperCase()).join(' / ');
-const title = (s) => String(s).replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
+const title = (s) => String(s).replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
 const AXIS_WORDS = new Set(['wasd', 'arrows']);
 
 /** [{ action, label, keys, axis }] from game.json inputs (labels: { action: 'Dig' }) */

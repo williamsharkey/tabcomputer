@@ -116,6 +116,9 @@ export class View {
       case 'follow': default: want.set(tp.x, tp.y + (r.height ?? 12), tp.z + (r.distance ?? 10)); break;
     }
     const k = r.rig === 'fps' || r.rig === 'fixed' ? 1 : 1 - Math.exp(-dt * (r.stiffness ?? 6));
+    // a NaN would stick forever through the lerp (a black game): start again from where the camera wants to be
+    if (!Number.isFinite(this.camPos.x + this.camPos.y + this.camPos.z)) this.camPos.copy(want);
+    if (!Number.isFinite(this.camLook.x + this.camLook.y + this.camLook.z)) this.camLook.copy(look);
     this.camPos.lerp(want, k);
     this.camLook.lerp(look, k);
     this.camera.position.copy(this.camPos);

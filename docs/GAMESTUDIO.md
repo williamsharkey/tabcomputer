@@ -55,13 +55,23 @@ update that works, and the window shows which ("last edit systems/gameplay/mow.j
 A system that throws twice within a second is reverted to its previous version (or turned
 off if it has none), and the error goes to Signals. **Refresh Scene** (button, `game refresh`)
 rebuilds the level from setup.js and keeps the player and the score (`--keep TAGS`): for
-changes too big to merge.
+changes too big to merge. When a game ends it says so and **R** starts it over (`game.restart()`:
+the level from setup.js, the state from game.json, time zero).
 
 ## The wall, combining and tiles
 
 The wall runs every preset at once in one WebGL context (browsers allow about 16 per page);
 hover plays a tile, click picks up to three (the first is the base). **Go** copies or combines
-them into `~/games/<name>` and starts playing it; with a prompt, the master agent starts on it.
+them into `~/games/<name>` (named from the prompt's words) and starts playing it; with a prompt,
+the prompt is saved as `PROMPT.md` and the master agent starts on it.
+
+Loading doesn't jank: the stage reserves every spot first (`Stage.reserve`), the files download
+in parallel, games are built one per frame with their shaders compiled off the frame
+(`compileAsync`), and each takes its own spot; a spot still loading shows its game's name.
+
+tabcomputer.com opens the studio full screen over the desktop (the gamestudio profile's
+`start.full`); **Desktop** leaves full screen, showing the desktop behind it, and **Full screen**
+goes back. os.tabcomputer.com is the desktop on its own.
 
 Combining (`games/runtime/combine.js`) needs no model: the base's movement, camera, level and
 HUD; the others' gameplay and HUD systems (renamed `<id>-<name>.js`), prefabs (not a second
@@ -77,9 +87,14 @@ entities, events, sounds) is made again.
 
 ## Agents
 
-` (backtick) opens the agents over the game: one terminal per role (master, gameplay, art,
-sound, music, level, ui, errors, watcher), each running Claude Code on the page with its role's
-skill and the files it owns. On a device with 8 GB or less, at most two run at once (the least
+` (backtick) opens the agents beside the game (the game keeps its own column and its keys when
+you click it): one terminal per role (master, gameplay, art, sound, music, level, ui, errors,
+watcher), each running Claude Code on the page with its role's skill and the files it owns.
+Messages for an agent (the prompt from Go, Ask, Send errors, Publish) wait in a queue until its
+screen shows Claude at its input, so a first-run sign-in doesn't swallow them; first-run screens
+with nothing to decide (text style, "Login successful", security notes, trusting the game's
+folder) get their Enter. The toolbar says what the agents are doing: starting, waiting for a
+sign-in, working (with the live edits so far), or done. On a device with 8 GB or less, at most two run at once (the least
 recently used one closes). Each turn ends with a commit (a Stop hook running `game commit
 --turn`), so the game's history is the agents' turns.
 

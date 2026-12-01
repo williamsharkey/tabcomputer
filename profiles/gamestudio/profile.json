@@ -11,7 +11,8 @@
   "ui": "desktop",
   "start": {
     "app": "gamestudio",
-    "maximized": true
+    "maximized": true,
+    "full": true
   },
   "welcome": false,
   "brand": {

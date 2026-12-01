@@ -10,7 +10,9 @@ export class Stage {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(2, globalThis.devicePixelRatio ?? 1));
-    this.tiles = [];          // { game, view, rect, hud, last }
+    this.tiles = [];          // { game, view, rect, hud, last, slot }
+    this.slots = 0;           // spots reserved ahead of loading (no re-layout as games arrive)
+    this.rects = [];          // every spot's rect, filled or not
     this.active = 0;
     this.idleHz = idleHz;
     this.onFrame = onFrame;
@@ -21,19 +23,31 @@ export class Stage {
   /** A View on the shared renderer, for a Game's opts.view. */
   makeView() { return new View({ renderer: this.renderer }); }
 
-  add(game, extra = {}) { const t = { game, view: game.view, rect: null, last: 0, ...extra }; this.tiles.push(t); this.layout(); return t; }
+  /**
+   * Reserve `n` spots: the grid is laid out for all of them now, and games added
+   * later (with `{ slot }`) take theirs without moving anything else.
+   */
+  reserve(n) { this.slots = n; this.layout(); }
+  add(game, extra = {}) {
+    const t = { game, view: game.view, rect: null, last: 0, ...extra };
+    this.tiles.push(t);
+    if (this.tiles.length > this.slots || t.slot == null) this.layout(); else t.rect = this.rects[t.slot];
+    return t;
+  }
   remove(game) { this.tiles = this.tiles.filter((t) => t.game !== game); this.layout(); }
-  clear() { this.tiles = []; }
+  clear() { this.tiles = []; this.slots = 0; }
 
   /** Lay the tiles out in a grid (cols × rows) over the canvas, in CSS pixels. */
   layout(cols = null) {
-    const n = this.tiles.length || 1;
+    const n = Math.max(this.tiles.length, this.slots) || 1;
     const w = this.canvas.clientWidth || this.canvas.width, h = this.canvas.clientHeight || this.canvas.height;
     const c = cols ?? (n === 1 ? 1 : n <= 4 ? 2 : n <= 6 ? 3 : n <= 12 ? 4 : n <= 16 ? 4 : 5);
     const r = Math.ceil(n / c);
     const tw = w / c, th = h / r;
-    this.tiles.forEach((t, i) => { t.rect = { x: (i % c) * tw, y: Math.floor(i / c) * th, w: tw, h: th }; });
-    this.renderer.setSize(w, h, false);
+    this.rects = Array.from({ length: n }, (_, i) => ({ x: (i % c) * tw, y: Math.floor(i / c) * th, w: tw, h: th }));
+    this.tiles.forEach((t, i) => { t.rect = this.rects[t.slot ?? i]; });
+    // resizing the drawing buffer clears it: only when the size really changed
+    if (w !== this.sizeW || h !== this.sizeH) { this.sizeW = w; this.sizeH = h; this.renderer.setSize(w, h, false); }
     return { cols: c, rows: r };
   }
 

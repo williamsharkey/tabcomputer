@@ -93,7 +93,9 @@ export class Game {
   on(name, fn) { if (!this.handlers.has(name)) this.handlers.set(name, []); this.handlers.get(name).push(fn); }
   sfx(name, opts) { return this.audio.play(name, opts); }
   log(msg) { this.signals.report({ kind: 'warning', level: 'info', message: String(msg) }); }
-  end(reason = 'over') { if (!this.over) { this.over = reason; this.state.over = reason; this.emit('over', reason); this.hud.message(String(reason).toUpperCase(), 9999, this.t); } }
+  end(reason = 'over') { if (!this.over) { this.over = reason; this.state.over = reason; this.emit('over', reason); this.hud.message(`${String(reason).toUpperCase()}\npress R to restart`, 9999, this.t); } }
+  /** Start over: the level from setup, the state from game.json (R after the game ends). */
+  restart() { this.hud.messages = []; this.t = 0; return this.refresh({ keep: [], state: false }); }
 
   // ── the loop ──
   /** Advance real time `dt` (seconds) in fixed steps. */

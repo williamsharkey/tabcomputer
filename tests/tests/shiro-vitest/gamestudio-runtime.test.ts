@@ -122,6 +122,19 @@ describe('editing a running game keeps its state', () => {
     expect(g.game.count('grass')).toBe(80); // the level is fresh
   });
 
+  it('after the game ends it says R restarts, and restart() starts over: fresh level, fresh state, time zero', async () => {
+    const g = await openGame(copyOf('mower'), { render: false });
+    g.game.run(5, botFor('auto'));
+    g.game.end('lost');
+    expect(g.game.hud.messages.at(-1).text).toBe('LOST\npress R to restart');
+    g.game.restart();
+    expect(g.game.over).toBe(null);
+    expect(g.game.t).toBe(0);
+    expect(g.game.state.score).toBe(0);
+    expect(g.game.hud.messages).toEqual([]);
+    expect(g.game.count('grass')).toBe(80);
+  });
+
   it('a system that keeps throwing is reverted to its last good version within a frame or two', async () => {
     const dir = copyOf('mower');
     const g = await openGame(dir, { render: false });

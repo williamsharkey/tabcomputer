@@ -1071,7 +1071,12 @@ export function bootDesktop(deps: DesktopDeps): Desktop {
         if (!seen && !ASKED_FOR_APP && activeProfile().welcome !== false) setTimeout(() => void import('./welcome').then(m => m.showWelcome(ctx)), 900);
         // The profile's start app (tabcomputer.com: the Game Studio), unless the address asked for another or it's already open
         if (start && !ASKED_FOR_APP && !wm.windows().some((w) => w.appId === start.app && w.state !== 'closed')) {
-          void wm.openApp(start.app).then((w) => { if (w && start.maximized && w.state !== 'maximized') w.maximize(); });
+          // Full screen: the desktop doesn't flash up first while the app's code loads
+          const cover = start.full ? root.appendChild(el('div', 'sd-start-cover')) : null;
+          if (cover) cover.style.cssText = 'position:fixed;inset:0;z-index:100001;background:#101118';
+          void wm.openApp(start.app, start.full ? { full: true } : undefined)
+            .then((w) => { if (w && start.maximized && w.state !== 'maximized') w.maximize(); })
+            .finally(() => cover?.remove());
         }
         // A live icon set showed its still so far: bring it to life (crossfaded)
         if (iconSet(iconSetId).kind === 'live') void switchIconSet(iconSetId);

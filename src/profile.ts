@@ -51,8 +51,8 @@ export interface Profile {
   ui: 'desktop' | 'terminal';
   /** A real Linux kernel beside tabcomputer's own (tabkernel, docs/TABKERNEL.md): the Linux app and `linux` */
   linux?: boolean;
-  /** An app the desktop opens on load (tabcomputer.com: the Game Studio, maximized) */
-  start?: { app: string; maximized?: boolean };
+  /** An app the desktop opens on load (tabcomputer.com: the Game Studio, full screen over the desktop) */
+  start?: { app: string; maximized?: boolean; full?: boolean };
   /** false: no welcome card on a first visit (the start app is the welcome) */
   welcome?: boolean;
   /** The product name for titles and link previews; null keeps the page's own */

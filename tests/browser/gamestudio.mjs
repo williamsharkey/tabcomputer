@@ -38,10 +38,11 @@ try {
   await page.waitForTimeout(1500);
   const front = await page.evaluate(() => ({
     studio: !!document.querySelector('.sd-gamestudio'),
-    maximized: window.__tabcomputer.desktop.windows().find((w) => w.appId === 'gamestudio')?.state,
+    full: !!document.querySelector('.sd-win.gs-full .sd-gamestudio'),
+    covers: (() => { const r = document.querySelector('.sd-win.gs-full')?.getBoundingClientRect(); return !!r && r.left === 0 && r.top === 0 && r.width === innerWidth && r.height === innerHeight; })(),
     welcome: !!document.querySelector('.sd-welcome'),
   }));
-  check(front.studio && front.maximized === 'maximized' && !front.welcome, 'tabcomputer.com (the gamestudio profile) opens the Game Studio maximized, with no welcome card', JSON.stringify(front));
+  check(front.studio && front.full && front.covers && !front.welcome, 'tabcomputer.com (the gamestudio profile) opens the Game Studio full screen, with no welcome card', JSON.stringify(front));
   await shot(page, 'front');
   // the rest on the desktop profile (os.tabcomputer.com's)
   await page.goto(new URL('/?profile=tabcomputer', base).toString());
@@ -51,11 +52,31 @@ try {
 
   // the welcome card would sit over the studio
   await page.evaluate(() => { const kill = () => document.querySelector('.sd-welcome')?.remove(); kill(); setInterval(kill, 200); });
-  // the wall
+  // the wall; meanwhile: does a game's spot ever move once it's shown (re-layout jank), and how long are the frames
+  await page.evaluate(() => {
+    const seen = new Map(); const j = (window.__jank = { moves: 0, frames: [], placeholders: 0 });
+    let prev = performance.now();
+    const tick = (now) => {
+      j.frames.push(now - prev); prev = now;
+      for (const d of document.querySelectorAll('.sd-gamestudio .gs-huds > div')) {
+        const name = d.textContent.split('\n')[0].replace(/ …$|  ✓.*$/, '').trim(); if (!name) continue;
+        if (d.style.opacity === '.45' || d.style.opacity === '0.45') { j.placeholders++; }
+        const at = `${d.style.left},${d.style.top}`;
+        if (seen.has(name) && seen.get(name) !== at) j.moves++;
+        seen.set(name, at);
+      }
+      if (!j.done) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
   const t0 = Date.now();
   await sh('game');
   await page.waitForFunction(() => /games, one WebGL context/.test(document.querySelector('.sd-gamestudio .gs-badge')?.textContent ?? ''), null, { timeout: 60_000 });
   console.log(`wall up in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const jank = await page.evaluate(() => { const j = window.__jank; j.done = true; const f = j.frames.slice(5); return { moves: j.moves, placeholders: j.placeholders, long: f.filter((x) => x > 50).length, worst: Math.round(Math.max(...f)), frames: f.length }; });
+  console.log(`wall load: ${jank.frames} frames, ${jank.long} over 50 ms, worst ${jank.worst} ms; spots that moved: ${jank.moves}`);
+  check(jank.moves === 0, 'no game moves once it is on the wall: every spot is reserved before loading', JSON.stringify(jank));
+  check(jank.placeholders > 0, 'spots still loading show their game\'s name');
   await page.waitForTimeout(3000);
   const wall = await studio(() => ({
     tiles: document.querySelectorAll('.sd-gamestudio .gs-huds > div').length,
@@ -70,6 +91,7 @@ try {
   const box = await page.locator('.sd-gamestudio .gs-canvas').boundingBox();
   await page.mouse.move(box.x + 30, box.y + 30); await page.mouse.click(box.x + 30, box.y + 30);
   await page.mouse.move(box.x + box.width * 0.4, box.y + 30); await page.mouse.click(box.x + box.width * 0.4, box.y + 30);
+  await page.locator('.sd-gamestudio .gs-prompt').fill('an underground miner who digs for gems');
   await page.locator('.sd-gamestudio [data-act=go]').click();
   await page.waitForFunction(() => document.querySelector('.sd-gamestudio')?.dataset.startMs || /could not start/.test(document.querySelector('.sd-gamestudio .gs-badge')?.textContent ?? ''), null, { timeout: 30_000 })
     .catch(async () => { throw new Error(`no start; the studio says: ${await studio(() => document.querySelector('.sd-gamestudio .gs-badge')?.textContent + ' | ' + document.querySelector('.sd-gamestudio .gs-picks')?.textContent)}`); });
@@ -83,6 +105,12 @@ try {
 
   // a live edit: the state survives, the edit lands as a system swap
   const dir = (await sh('ls -d ~/games/*/ | head -1')).out.replace(/\/$/, '');
+  check(/underground-miner-digs/.test(dir), 'the folder is named from the prompt\'s words', dir);
+  check(/underground miner/.test((await sh(`cat ${dir}/PROMPT.md`)).out), 'the prompt is saved as PROMPT.md');
+  // Go with a prompt opens the agents beside the game: the game keeps its own column
+  const cols = await studio(() => ({ game: document.querySelector('.sd-gamestudio .gs-game').getBoundingClientRect().width, agents: document.querySelector('.sd-gamestudio .gs-overlay').getBoundingClientRect().width }));
+  check(cols.agents > 250 && cols.game > cols.agents * 0.9, 'the agents open beside the game, not over it', JSON.stringify(cols));
+  await page.locator('.sd-gamestudio [data-act=agents]').first().click(); // hide them for the next checks
   const st1 = JSON.parse((await sh('game state')).out);
   const sys = JSON.parse((await sh(`cat ${dir}/game.json`)).out).systems.find((s) => s.includes('/move/'));
   await sh(`sed -i 's/g.tune.speed/(g.tune.speed * 1.5)/' ${dir}/${sys}`);
@@ -107,12 +135,24 @@ try {
 
   // the agents' overlay
   await page.locator('.sd-gamestudio [data-mode=play]').click();
-  await page.locator('.sd-gamestudio [data-act=agents]').click();
+  await page.locator('.sd-gamestudio [data-act=agents]').first().click();
   await page.waitForFunction(() => document.querySelector('.sd-gamestudio .gs-overlay')?.style.display === 'flex', null, { timeout: 5000 });
   const rows = () => [...document.querySelectorAll('.sd-gamestudio .gs-terms .xterm-rows > div')].map((r) => r.textContent).join('\n');
   await page.waitForFunction((src) => new Function(`return (${src})()`)().match(/Claude Code|❯/), rows.toString(), { timeout: 120_000 }).catch(() => {});
   const ov = await studio(rows);
-  check(/Claude Code|❯/.test(ov), "the overlay runs Claude Code over the game, in the game's folder", ov.trim().slice(-400));
+  check(/Claude Code|❯/.test(ov), "the panel runs Claude Code in the game's folder", ov.trim().slice(-400));
+  // no sign-in here: the prompt waits for it, and the studio says so
+  await page.waitForFunction(() => /Sign in|ready|working|done/.test(document.querySelector('.sd-gamestudio .gs-status')?.textContent ?? ''), null, { timeout: 60_000 }).catch(() => {});
+  const status = await studio(() => document.querySelector('.sd-gamestudio .gs-status').textContent);
+  console.log(`agent status: ${status}`);
+  check(/Sign in|working|done/.test(status), 'the toolbar says what Claude is doing (here: waiting for a sign-in)', status);
+  // on the desktop profile the studio is a window: Full screen covers the page, Desktop leaves it (maximized over the desktop)
+  await page.locator('.sd-gamestudio [data-act=full]').click();
+  const full = await studio(() => { const r = document.querySelector('.sd-win.gs-full')?.getBoundingClientRect(); return !!r && r.width === innerWidth && r.height === innerHeight; });
+  check(full, 'Full screen covers the whole page');
+  await page.locator('.sd-gamestudio [data-act=full]').click();
+  const out = await studio(() => ({ full: !!document.querySelector('.sd-win.gs-full'), state: window.__tabcomputer.desktop.windows().find((w) => w.appId === 'gamestudio')?.state, label: document.querySelector('.sd-gamestudio [data-act=full]').textContent }));
+  check(!out.full && out.state === 'maximized' && /Full screen/.test(out.label), 'Desktop leaves full screen (the desktop shows around the studio)', JSON.stringify(out));
   await shot(page, 'agents');
 } catch (e) {
   check(false, 'the run', e?.stack || String(e));

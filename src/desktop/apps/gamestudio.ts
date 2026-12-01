@@ -275,7 +275,8 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     if (want) {
       await fs.writeFile(`${dir}/PROMPT.md`, `# What the player asked for\n\n${want}\n\nStarted from the ${ids.join(' + ')} preset${ids.length > 1 ? 's, already combined in this folder' : ''}.\n`);
       toggleOverlay(true);
-      agent('master', `Make this game: ${want} (also in PROMPT.md). It starts from the ${ids.join(' + ')} preset${ids.length > 1 ? 's, already combined here' : ''} and is running in the studio right now; each file you save updates it live. Read the game-master skill first, change the game step by step so it plays as asked, and test each step with game test .`);
+      // send, not agent(role, first): opening the panel has already started the master agent
+      send('master', `Make this game: ${want} (also in PROMPT.md). It starts from the ${ids.join(' + ')} preset${ids.length > 1 ? 's, already combined here' : ''} and is running in the studio right now; each file you save updates it live. Read the game-master skill first, change the game step by step so it plays as asked, and test each step with game test .`);
     }
     prompt.value = '';
   }
@@ -463,7 +464,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
       shell.setTerminal(term);
       try { term.term.options.theme = { ...terminalTheme('dark'), background: '#00000000' }; term.term.options.allowTransparency = true; } catch { /* older xterm */ }
       const tab = [...rolesBar.children].find((b) => b.textContent === role) as HTMLButtonElement;
-      t = { pane, term, tab, used: Date.now(), queue: firstPrompt ? [firstPrompt.replace(/\s+/g, ' ').trim()] : [], phase: 'starting', sentAt: 0, onward: new Set(), asked: false };
+      t = { pane, term, tab, used: Date.now(), queue: [], phase: 'starting', sentAt: 0, onward: new Set(), asked: false };
       terms.set(role, t);
       const sys = `You are the ${role} agent of this tabgame game. Use the tabgame skill and the game-${role} skill. You own: ${ROLE_FILES[role]}. Test every change with: game test .`;
       term.startPane();
@@ -471,6 +472,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
       term.injectInput(`claude --append-system-prompt ${JSON.stringify(sys)}\r`);
     }
     for (const [r, x] of terms) { x.pane.style.display = r === role ? 'block' : 'none'; x.tab.style.opacity = r === role ? '1' : '.85'; }
+    if (firstPrompt) t.queue.push(firstPrompt.replace(/\s+/g, ' ').trim());
     t.used = Date.now();
     t.term.term.focus();
     showStatus();
@@ -527,7 +529,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
 
   $('.gs-status').addEventListener('click', () => toggleOverlay(true));
   // for tests and the console: what the stage holds
-  (root as any).__studio = { stage, get session() { return session; }, get mode() { return mode; } };
+  (root as any).__studio = { stage, get session() { return session; }, get mode() { return mode; }, agents: () => [...terms].map(([role, t]) => ({ role, phase: t.phase, queued: [...t.queue], asked: t.asked })) };
   win.on('close', () => {
     clearInterval(pumpTimer);
     stage.stop(); ro.disconnect();

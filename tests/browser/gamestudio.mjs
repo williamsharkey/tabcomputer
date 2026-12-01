@@ -110,6 +110,9 @@ try {
   // Go with a prompt opens the agents beside the game: the game keeps its own column
   const cols = await studio(() => ({ game: document.querySelector('.sd-gamestudio .gs-game').getBoundingClientRect().width, agents: document.querySelector('.sd-gamestudio .gs-overlay').getBoundingClientRect().width }));
   check(cols.agents > 250 && cols.game > cols.agents * 0.9, 'the agents open beside the game, not over it', JSON.stringify(cols));
+  // the prompt is the master agent's message: queued until Claude is at its input (here: never signed in), or sent
+  const ag = await studio(() => document.querySelector('.sd-gamestudio').__studio.agents());
+  check(ag.some((a) => a.role === 'master' && (a.asked || a.queued.some((q) => /underground miner/.test(q)))), "Go's prompt is the master agent's first message (queued or sent)", JSON.stringify(ag));
   await page.locator('.sd-gamestudio [data-act=agents]').first().click(); // hide them for the next checks
   const st1 = JSON.parse((await sh('game state')).out);
   const sys = JSON.parse((await sh(`cat ${dir}/game.json`)).out).systems.find((s) => s.includes('/move/'));

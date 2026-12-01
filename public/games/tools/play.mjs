@@ -14,7 +14,7 @@ const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf(`--${name}`); return i < 0 ? d : args[i + 1]; };
 const dir = args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && args[i - 1] !== '--json'));
 if (!dir) { console.error('usage: node play.mjs DIR [--seconds 20] [--bot auto|wander|idle|seek:TAG|flee:TAG] [--seed 1] [--json]'); process.exit(2); }
-const [botName, botTag] = String(opt('bot', 'auto')).split(':');
+const [botName, botTag] = opt('bot', null) ? String(opt('bot')).split(':') : [null, null];
 let r;
 try {
   r = await playGame(dir, { seconds: Number(opt('seconds', 20)), bot: botName, botOpts: botTag ? { tag: botTag } : {}, seed: Number(opt('seed', 1)) });

@@ -8,23 +8,30 @@ export class Hud {
     if (doc && parent) {
       this.el = doc.createElement('div');
       this.el.className = 'tg-hud';
-      this.el.setAttribute('style', 'position:absolute;left:10px;right:10px;top:8px;font:600 15px/1.4 system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;white-space:pre-wrap;word-spacing:2px');
+      // on a dark chip, so it reads on a pale sky as well as a dark cave
+      this.el.setAttribute('style', 'position:absolute;left:8px;top:6px;max-width:calc(100% - 16px);box-sizing:border-box;padding:3px 10px;border-radius:8px;background:rgba(8,10,18,.55);font:600 15px/1.4 system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;white-space:pre-wrap;word-spacing:2px;display:none');
       parent.appendChild(this.el);
       this.msgEl = doc.createElement('div');
       this.msgEl.className = 'tg-msg';
       this.msgEl.setAttribute('style', 'position:absolute;left:0;right:0;top:40%;text-align:center;font:700 28px system-ui,sans-serif;color:#fff;text-shadow:0 2px 4px #000;pointer-events:none;white-space:pre-line');
       parent.appendChild(this.msgEl);
+      this.flashEl = doc.createElement('div');
+      this.flashEl.className = 'tg-flash';
+      this.flashEl.setAttribute('style', 'position:absolute;inset:0;pointer-events:none;opacity:0');
+      parent.appendChild(this.flashEl);
     }
   }
   set(name, value) { this.values[name] = value; }
   message(text, seconds = 2, now = 0) { this.messages.push({ text, until: now + seconds }); }
-  draw(now = 0) {
+  draw(now = 0, fx = null) {
     this.messages = this.messages.filter((m) => m.until > now);
     if (!this.el) return;
+    const f = fx?.flashing() ?? 0;
+    if (f || this.flashEl.style.opacity !== '0') { this.flashEl.style.background = fx?.flashColor ?? '#fff'; this.flashEl.style.opacity = String(Math.round(f * 100) / 100); }
     const text = Object.entries(this.values).map(([k, v]) => `${k}: ${typeof v === 'number' ? Math.round(v * 10) / 10 : v}`).join('   ');
-    if (this.el.textContent !== text) this.el.textContent = text;
+    if (this.el.textContent !== text) { this.el.textContent = text; this.el.style.display = text ? 'block' : 'none'; }
     const msg = this.messages.at(-1)?.text ?? '';
     if (this.msgEl.textContent !== msg) this.msgEl.textContent = msg;
   }
-  remove() { this.el?.remove(); this.msgEl?.remove(); }
+  remove() { this.el?.remove(); this.msgEl?.remove(); this.flashEl?.remove(); }
 }

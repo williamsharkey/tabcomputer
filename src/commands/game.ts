@@ -22,6 +22,7 @@ const USAGE = `Usage: game [new|combine|open|test|refresh|state|errors|signals|e
   game combine OUT A B [C...]  combine presets or folders; A is the base
   game open [DIR]              run the game in DIR, live: saving a file updates it
   game info [DIR]              the game in about 20 lines (read this before the files)
+  game undo [DIR]              back to before the last agent turn (again: further back)
   game test [DIR] [--seconds N] [--bot auto|wander|idle|seek:TAG|game]
   game refresh [--keep player] rebuild the level, keeping the named tags and the score
   game state|errors|signals|edits, game shot [FILE], game pause|resume|step [N]
@@ -116,6 +117,25 @@ export const gameCmd: Command = {
       const code = await run(`git diff --cached --quiet || git commit -q -m ${JSON.stringify(msg)}`);
       if (!turn) say(out.trim() || 'committed');
       return turn ? 0 : code;
+    }
+
+    if (sub === 'undo') {
+      // back to before the last agent turn (games/tools/undo.js): pending edits are committed first, so they can be undone too
+      const dir = resolve(ctx.cwd, a[0] ?? '.', home);
+      if (!(await ctx.fs.exists(`${dir}/.git`))) return fail('nothing to undo: this game has no history yet');
+      const sh = ctx.shell.fork(); sh.cwd = dir;
+      let out = '';
+      const run = (line: string) => { out = ''; return sh.execute(line, (s: string) => { out += s; }, (s: string) => { out += s; }); };
+      await run('git add -A');
+      await run('git diff --cached --quiet || git commit -q -m "game: changes"');
+      const { pickUndo, UNDO_LOG } = await import('../../games/tools/undo.js');
+      await run(UNDO_LOG);
+      const hash = pickUndo(out);
+      if (!hash) return fail('nothing to undo: no agent turn to go back from');
+      const code = await run(`git revert --no-edit ${hash}`);
+      if (code !== 0) { await run('git revert --abort'); return fail(`could not undo ${hash.slice(0, 7)}: a later change touches the same lines`); }
+      say(`undone: the game is back to before the last change (${hash.slice(0, 7)}); it updates by itself. game undo again goes back further.`);
+      return 0;
     }
 
     if (sub === 'publish') {

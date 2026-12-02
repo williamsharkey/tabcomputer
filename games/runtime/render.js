@@ -68,6 +68,12 @@ export class View {
     this.sun = new THREE.DirectionalLight(0xffffff, 1.4);
     this.sun.position.set(8, 16, 6);
     // a lantern at the eye for first-person rigs: near walls lit, far ones fading, so a dim corridor reads
+    // g.fx sparks: one instanced mesh for every burst
+    this.sparks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), 256);
+    this.sparks.count = 0; this.sparks.frustumCulled = false;
+    this.sparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.sparks.setColorAt(0, new THREE.Color(1, 1, 1));
+    this.scene.add(this.sparks);
     this.lamp = new THREE.PointLight(0xfff1d6, 0, 16, 1.2);
     this.scene.add(this.hemi, this.sun, this.lamp);
     this.rig = { rig: 'follow', target: 'player', height: 12, distance: 10 };
@@ -156,6 +162,8 @@ export class View {
     this.camPos.lerp(want, k);
     this.camLook.lerp(look, k);
     this.camera.position.copy(this.camPos);
+    const shake = this.fx?.offset();
+    if (shake) { this.camera.position.x += shake[0]; this.camera.position.y += shake[1]; this.camera.position.z += shake[2]; }
     this.lamp.intensity = r.rig === 'fps' ? (r.lamp ?? 6) : 0;
     if (r.rig === 'fps') this.lamp.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
@@ -172,6 +180,22 @@ export class View {
   }
 
   /** Draw into the renderer, or into a viewport of a shared one (the wall, tiles). */
+  /** g.fx sparks into the instanced mesh (shrinking as they age) */
+  drawFx(fx, palette) {
+    const n = Math.min(256, fx.parts.length);
+    if (!n && !this.sparks.count) return;
+    const m = new THREE.Matrix4(), c = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      const q = fx.parts[i], k = q.size * (1 - q.age / q.life);
+      m.makeScale(k, k, k).setPosition(q.x, q.y, q.z);
+      this.sparks.setMatrixAt(i, m);
+      this.sparks.setColorAt(i, c.copy(colorOf(q.color, palette)));
+    }
+    this.sparks.count = n;
+    this.sparks.instanceMatrix.needsUpdate = true;
+    if (this.sparks.instanceColor) this.sparks.instanceColor.needsUpdate = true;
+  }
+
   render(viewport = null) {
     if (!this.renderer) return;
     if (viewport) {

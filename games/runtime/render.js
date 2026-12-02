@@ -41,7 +41,10 @@ export function buildObject(spec = {}, palette = []) {
     mat.userData.paletteIndex = { color: p.color, emissive: p.emissive };
     const m = new THREE.Mesh(geometry(p.shape ?? 'box', p.size ?? [1, 1, 1]), mat);
     if (p.at) m.position.set(...p.at);
-    if (p.rot) m.rotation.set(...p.rot);
+    // rings and planes are made lying flat; the habit of tipping them flat by hand (rot x ±90°) would stand
+    // them on edge, invisible from above (a goal nobody can find), so that tip is taken as already done
+    const rot = p.rot && (p.shape === 'ring' || p.shape === 'plane') && Math.abs(Math.abs(p.rot[0]) - Math.PI / 2) < 0.1 ? [0, p.rot[1] ?? 0, p.rot[2] ?? 0] : p.rot;
+    if (rot) m.rotation.set(...rot);
     group.add(m);
   }
   if (spec.hidden) group.visible = false;

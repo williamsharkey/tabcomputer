@@ -5,6 +5,22 @@
 import * as THREE from 'three';
 import { View } from './render.js';
 
+/**
+ * Columns for `n` spots in a w × h area: the grid whose cells are closest to square, so a wide
+ * monitor gets more columns and fewer rows and a phone held upright the other way round
+ * (empty spots in the last row count against a grid, a little).
+ */
+export function gridCols(n, w, h) {
+  if (n <= 1 || !(w > 0 && h > 0)) return Math.max(1, Math.ceil(Math.sqrt(n)));
+  let best = 1, score = Infinity;
+  for (let c = 1; c <= n; c++) {
+    const r = Math.ceil(n / c);
+    const s = Math.abs(Math.log((w / c) / (h / r))) + 0.35 * ((c * r - n) / n);
+    if (s < score - 1e-9) { score = s; best = c; }
+  }
+  return best;
+}
+
 export class Stage {
   constructor(canvas, { idleHz = 15, onFrame = null } = {}) {
     this.canvas = canvas;
@@ -41,7 +57,7 @@ export class Stage {
   layout(cols = null) {
     const n = Math.max(this.tiles.length, this.slots) || 1;
     const w = this.canvas.clientWidth || this.canvas.width, h = this.canvas.clientHeight || this.canvas.height;
-    const c = cols ?? (n === 1 ? 1 : n <= 4 ? 2 : n <= 6 ? 3 : n <= 12 ? 4 : n <= 16 ? 4 : 5);
+    const c = cols ?? gridCols(n, w, h);
     const r = Math.ceil(n / c);
     const tw = w / c, th = h / r;
     this.rects = Array.from({ length: n }, (_, i) => ({ x: (i % c) * tw, y: Math.floor(i / c) * th, w: tw, h: th }));

@@ -26,7 +26,7 @@ export function checkScore(score) {
   const steps = score.steps ?? 16;
   for (const [i, t] of (score.tracks ?? []).entries()) {
     const cells = parseSteps(t.notes ?? t.pattern ?? '');
-    if (cells.length % steps !== 0) out.push(`track ${i} (${t.inst}) has ${cells.length} steps, not a multiple of ${steps}`);
+    // a track that isn't whole bars is padded with rests when it plays (no problem: it still loops on the bar)
     for (const c of cells) if (c && t.inst !== 'drums' && freqOf(c) === null) out.push(`track ${i}: "${c}" is not a note like C3 or F#4`);
     for (const c of cells) if (c && t.inst === 'drums' && !/^[ksh]+$/.test(c)) out.push(`track ${i}: drum step "${c}" must be k, s, h or a mix like ks`);
   }
@@ -127,7 +127,8 @@ export class Audio {
       for (const tr of this.score.tracks ?? []) {
         const cells = parseSteps(tr.notes ?? tr.pattern ?? '');
         if (!cells.length) continue;
-        const c = cells[this.step % cells.length];
+        const bars = Math.ceil(cells.length / steps) * steps, at = this.step % bars; // padded to whole bars with rests
+        const c = at < cells.length ? cells[at] : null;
         if (!c) continue;
         this.events.push([Math.round(this.nextStepT * 1000) / 1000, 'note', `${tr.inst}:${c}`]);
         if (this.ctx && !this.muted) this.noteVoice(tr, c, this.ctx.currentTime + (this.nextStepT - t));

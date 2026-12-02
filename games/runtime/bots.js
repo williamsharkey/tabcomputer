@@ -70,8 +70,9 @@ export function defaultBot(game) {
 }
 
 export function botFor(name = 'auto', opts = {}) {
-  if (name === 'game') return (g) => g.botFn?.(g);
+  // the game's own bot.js (plain `game test` already plays with it)
+  if (name === 'game' || /^(\.\/)?bot(\.js)?$/.test(name)) return (g) => g.botFn?.(g);
   const make = bots[name];
-  if (!make) throw new Error(`no bot "${name}" (${Object.keys(bots).join(', ')})`);
+  if (!make) throw new Error(`no bot "${name}" (${Object.keys(bots).join(', ')}, or game: bot.js, which plain \`game test\` already uses)`);
   return make(opts);
 }

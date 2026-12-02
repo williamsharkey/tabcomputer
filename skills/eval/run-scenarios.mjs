@@ -72,7 +72,9 @@ function claude(dir, message, session) {
   const t0 = Date.now();
   const a = ['-p', message, '--model', model, '--output-format', 'json', '--max-turns', maxTurns,
     '--append-system-prompt', SYSTEM, '--permission-mode', 'acceptEdits', '--setting-sources', 'project',
-    '--allowedTools', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Skill', 'Bash(game:*)', 'Bash(node:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(grep:*)', 'Bash(head:*)', 'Bash(sed -n:*)'];
+    '--allowedTools', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Skill', 'Bash(game:*)', 'Bash(node:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(grep:*)', 'Bash(head:*)', 'Bash(sed -n:*)',
+    // the tab asks no permissions: the plain shell commands an agent reaches for, so a blocked call doesn't cost a turn here only
+    'Bash(echo:*)', 'Bash(mkdir:*)', 'Bash(rm:*)', 'Bash(mv:*)', 'Bash(tail:*)', 'Bash(wc:*)', 'Bash(git:*)'];
   a.push('--disallowedTools', ...UNUSED_TOOLS);
   if (session) a.push('--resume', session);
   const r = spawnSync('claude', a, { cwd: dir, env, encoding: 'utf8', timeout: 20 * 60_000, maxBuffer: 64 * 1024 * 1024 });

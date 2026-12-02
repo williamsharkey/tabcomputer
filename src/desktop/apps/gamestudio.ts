@@ -502,6 +502,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     const h = t.phase === 'signin' ? 'Sign in below; your prompt is kept and goes in after.' : `Claude Code · ${role} · ${session?.dir.replace(home, '~') ?? ''}`;
     if (head.textContent !== h) head.textContent = h;
   }
+  const skillsFresh = new Set<string>();
   function agent(role: string, firstPrompt?: string) {
     if (!session) { badge.textContent = 'open a game first'; return; }
     let t = terms.get(role);
@@ -525,8 +526,12 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
       terms.set(role, t);
       const sys = S.TEXTS.systemPrompt(role);
       term.startPane();
-      // the first message waits in the queue (a sign-in on first use would swallow a prompt given on the command line)
-      term.injectInput(`claude --append-system-prompt ${JSON.stringify(sys)} --disallowedTools ${S.TEXTS.UNUSED_TOOLS.join(' ')}\r`);
+      // the game's skills are the site's current ones (a game made before a skill changed kept the old
+      // copy), refreshed once per game per page; then Claude starts. The first message waits in the
+      // queue (a sign-in on first use would swallow a prompt given on the command line)
+      const dir = session.dir;
+      const fresh = skillsFresh.has(dir) ? Promise.resolve() : S.installSkills(fs, dir).then(() => { skillsFresh.add(dir); }, () => {});
+      void fresh.then(() => term.injectInput(`claude --model ${S.TEXTS.MODEL} --append-system-prompt ${JSON.stringify(sys)} --disallowedTools ${S.TEXTS.UNUSED_TOOLS.join(' ')}\r`));
     }
     for (const [r, x] of terms) { x.pane.style.display = r === role ? 'block' : 'none'; x.tab.style.opacity = r === role ? '1' : '.85'; }
     if (firstPrompt) t.queue.push(firstPrompt.replace(/\s+/g, ' ').trim());

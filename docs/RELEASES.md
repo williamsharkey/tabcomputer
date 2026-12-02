@@ -6,6 +6,7 @@ session git proxy refuses tag pushes, so this file is the log. Newest first.
 
 | Build | Commit (main = deploy) | Date (UTC) | What shipped |
 |---|---|---|---|
+| 1055 | see `git log --grep "^Build 1055"` | 2026-12-02 | Game Studio: game agents run on Haiku (measured in a tab: the same edit in 11.5 s for 1¢, where the account's default Opus took 17–41 s and 33–43¢); a game made earlier gets the current skills when an agent starts; agents answer in 1–3 sentences |
 | 1054 | see `git log --grep "^Build 1054"` | 2026-12-02 | Game Studio: hovering the empty prompt box shows ten example prompts to pick; the wall no longer asks the server for files a preset doesn't have (404s in the console); on a phone the full-screen studio ends above the home pill, which had covered the prompt box |
 | 1053 | see `git log --grep "^Build 1053"` | 2026-12-02 | Game Studio: every game gets a keys card, touch sticks and buttons on phones, an end screen with score, best and Play again, and `g.saved` for what it keeps; a tall view widens the camera, first-person games carry a lantern; agents get `game info`, a game's own `bot.js`, `game test` start-view warnings, and run without tools they never use; role skills say `game test .` (they named a script that is not in the tab); 10 scenario evals (skills/eval) |
 | 1052 | see `git log --grep "^Build 1052"` | 2026-12-01 | Game Studio: the prompt typed before Go reaches Claude (opening the agents had already started the master agent, and the prompt meant for its start was dropped) |

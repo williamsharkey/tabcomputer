@@ -7,7 +7,7 @@
   "inputs": { "move": "wasd|arrows" },
   "tunables": { "walkSpeed": 3.5, "turnSpeed": 2.2, "cell": 2, "coinPoints": 1, "exitPoints": 10 },
   "state": { "score": 0, "keys": 0 },
-  "sky": 5,
+  "sky": 7,
   "bot": "wander",
   "systems": [
     "systems/move/tank.js",

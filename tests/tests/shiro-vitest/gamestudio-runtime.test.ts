@@ -101,7 +101,7 @@ describe('editing a running game keeps its state', () => {
     const g = await openGame(dir);
     g.game.run(2, botFor('auto'));
     const n = g.game.world.entities.size;
-    edit(dir, 'prefabs.js', (s) => s.replace("rock: { tags: ['solid'], radius: 0.8, parts: [{ shape: 'sphere', size: [1.4], color: 4", "rock: { tags: ['solid'], radius: 0.8, parts: [{ shape: 'box', size: [1.4, 1.4, 1.4], color: 3"));
+    edit(dir, 'prefabs.js', (s) => s.replace(/(rock: \{[^\n]*?)shape: 'sphere', size: \[1\.4\]/, "$1shape: 'box', size: [1.4, 1.4, 1.4]"));
     const r = await g.update('prefabs.js');
     expect(r.level).toBe('prefab');
     expect(r.changed).toEqual(['rock']);

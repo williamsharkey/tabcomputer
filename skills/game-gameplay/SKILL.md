@@ -57,6 +57,8 @@ export default function dash(g) {
   if (g.t < (g.state.dashUntil ?? 0)) { p.vel.x *= g.tune.dashBoost; p.vel.z *= g.tune.dashBoost; }
 }
 ```
+When the movement system caps speed (kart, tilt), a boost sets `p.data.boost` (1.5 = half as fast
+again, back to 1 when it ends): the cap follows it, and a boost that only adds speed is clipped.
 A system that changes the player's velocity after the movement system must come after it in
 the `systems` list (order matters).
 

@@ -89,10 +89,15 @@ try {
       if (axis && !m.combined?.noPlayerMove) {
         // whichever way the player can go: try right, then up, left, down
         let ok = false; const tries = [['KeyD', 'ArrowRight'], ['KeyW', 'ArrowUp'], ['KeyA', 'ArrowLeft'], ['KeyS', 'ArrowDown']];
-        for (const keys of tries) {
+        for (const [i, keys] of tries.entries()) {
           const a = await playerAt(desk); const key = /wasd/.test(axis[1]) ? keys[0] : keys[1];
           await desk.keyboard.down(key); await desk.waitForTimeout(700); await desk.keyboard.up(key);
-          if (moved(a, await playerAt(desk))) { ok = true; break; }
+          if (moved(a, await playerAt(desk))) {
+            ok = true;
+            // first person: that key turned the view (often to face a wall): turn back the way a player would
+            if (m.camera?.rig === 'fps' && i % 2 === 0) { const back = tries[i + 2][/wasd/.test(axis[1]) ? 0 : 1]; await desk.keyboard.down(back); await desk.waitForTimeout(700); await desk.keyboard.up(back); }
+            break;
+          }
         }
         check(ok, `the ${axis[0]} keys move or turn the player`, 'no key changed it');
       }

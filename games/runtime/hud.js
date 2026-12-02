@@ -14,7 +14,7 @@ export class Hud {
       this.msgEl = doc.createElement('div');
       this.msgEl.className = 'tg-msg';
       // a message (WAVE 2, the end screen) on a dark card in the middle, so it reads over any scene
-      this.msgEl.setAttribute('style', 'position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);max-width:calc(100% - 32px);box-sizing:border-box;padding:10px 22px;border-radius:14px;background:rgba(8,10,18,.6);text-align:center;font:700 28px/1.3 system-ui,sans-serif;color:#fff;text-shadow:0 2px 4px #000;pointer-events:none;white-space:pre-line;display:none');
+      this.msgEl.setAttribute('style', 'position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);width:max-content;max-width:calc(100% - 32px);box-sizing:border-box;padding:10px 22px;border-radius:14px;background:rgba(8,10,18,.6);text-align:center;font:700 clamp(18px,5.5vw,28px)/1.3 system-ui,sans-serif;color:#fff;text-shadow:0 2px 4px #000;pointer-events:none;white-space:pre-line;display:none');
       parent.appendChild(this.msgEl);
       this.flashEl = doc.createElement('div');
       this.flashEl.className = 'tg-flash';

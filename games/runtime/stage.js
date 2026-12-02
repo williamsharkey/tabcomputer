@@ -8,14 +8,14 @@ import { View } from './render.js';
 /**
  * Columns for `n` spots in a w × h area: the grid whose cells are closest to square, so a wide
  * monitor gets more columns and fewer rows and a phone held upright the other way round
- * (empty spots in the last row count against a grid, a little).
+ * (empty spots in the last row count against a grid).
  */
 export function gridCols(n, w, h) {
   if (n <= 1 || !(w > 0 && h > 0)) return Math.max(1, Math.ceil(Math.sqrt(n)));
   let best = 1, score = Infinity;
   for (let c = 1; c <= n; c++) {
     const r = Math.ceil(n / c);
-    const s = Math.abs(Math.log((w / c) / (h / r))) + 0.35 * ((c * r - n) / n);
+    const s = Math.abs(Math.log((w / c) / (h / r))) + 1.0 * ((c * r - n) / n);
     if (s < score - 1e-9) { score = s; best = c; }
   }
   return best;

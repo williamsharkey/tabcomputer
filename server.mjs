@@ -373,7 +373,7 @@ export function profileFor(host, override, profiles = PROFILES) {
 // the page's own.
 
 /** index.html with the brand's title and meta tags, for the profile serving `host`. */
-export function brandAppShell(html, host, brand = profileFor(host)?.brand) {
+export function brandAppShell(html, host, brand = profileFor(host)?.brand, profile = profileFor(host)) {
   if (!brand) return html;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   const url = `https://${brand.domain}/`;
@@ -395,8 +395,28 @@ export function brandAppShell(html, host, brand = profileFor(host)?.brand) {
   // The brand's mark, centered while the app loads (inline: no extra request).
   // main.ts removes #boot-mark once the terminal exists.
   const mark = brand.favicon && bootMark(brand.favicon);
-  if (mark) out = out.replace(/<body>/, `<body>\n  <div id="boot-mark" aria-hidden="true">${mark}</div>`);
+  // A profile that opens one app full screen (tabcomputer.com, gamefeed.tabcomputer.com) paints that app
+  // from the first frame: its colors and bars, over the desktop while it boots; the desktop removes it
+  // once the app's window covers the page (src/desktop/index.ts), so the OS never shows on the way
+  const shell = profile?.start?.full ? startShell(profile.start.app, mark) : '';
+  if (shell) out = out.replace(/<body>/, `<body>\n  ${shell}`);
+  else if (mark) out = out.replace(/<body>/, `<body>\n  <div id="boot-mark" aria-hidden="true">${mark}</div>`);
   return out;
+}
+
+/** The first frame of a full-screen start app: its background and, for Game Feed, its two bars */
+function startShell(app, mark) {
+  const bg = app === 'gamefeed' ? '#0c0d13' : '#101118';
+  const css = `<style id="start-shell-css">html,body{background:${bg}!important}#start-shell{position:fixed;inset:0;z-index:100002;display:flex;flex-direction:column;background:${bg};color:#eef;font:14px/1.3 system-ui,-apple-system,sans-serif}`
+    + '#start-shell .b{display:inline-flex;align-items:center;justify-content:center;min-width:38px;min-height:36px;box-sizing:border-box;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);font:600 15px system-ui,sans-serif}'
+    + '#start-shell .bar{display:flex;gap:6px;align-items:center;padding:6px 8px}#start-shell .top{padding-top:max(6px,env(safe-area-inset-top))}#start-shell .bottom{padding-bottom:max(6px,env(safe-area-inset-bottom))}'
+    + '#start-shell .new{white-space:nowrap;padding:0 14px;border:0;color:#1a0f12;background:linear-gradient(135deg,#ff5f8f,#ffb347)}#start-shell .in{flex:1;padding:9px 11px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:rgba(238,238,255,.5);font:16px system-ui,sans-serif}'
+    + '#start-shell .st{font-size:12px;opacity:.8;padding:3px 9px;border-radius:10px;background:rgba(126,240,193,.14)}#start-shell .dot{width:14px;height:14px;min-width:0;min-height:0;border-radius:50%;border:0;background:#febc2e;margin:0 4px}'
+    + '#boot-mark{z-index:100003}@media (max-width:420px){#start-shell .name{display:none}}</style>';
+  if (app === 'gamefeed') {
+    return `${css}<div id="start-shell" aria-hidden="true"><div class="bar top"><span class="b dot"></span><span class="b" style="opacity:.35">◀</span><span class="b" style="opacity:.35">▶</span><b class="name" style="margin:0 4px">Game Feed</b><span class="st">loading…</span><span style="flex:1"></span><span class="b new">⟳ New</span></div><div style="flex:1"></div><div class="bar bottom"><span class="in">Add a prompt…</span><span class="b">Add</span></div></div>`;
+  }
+  return `${css}<div id="start-shell" aria-hidden="true"></div>${mark ? `<div id="boot-mark" aria-hidden="true">${mark}</div>` : ''}`;
 }
 
 /** An SVG favicon as an inline mark in currentColor (its own color and dark-mode style dropped) */
@@ -598,7 +618,7 @@ async function handleStatic(req, res, guest = null, guests = null) {
     const isolation = isAppShell || ext === '.js' || ext === '.mjs' ? isolationHeaders() : {};
     if (isAppShell) {
       const override = new URL(req.url, 'http://localhost').searchParams.get('profile');
-      let html = brandAppShell(data.toString('utf8'), req.headers['host'], profileFor(req.headers['host'], override)?.brand);
+      let html = brandAppShell(data.toString('utf8'), req.headers['host'], profileFor(req.headers['host'], override)?.brand, profileFor(req.headers['host'], override));
       // The shell names its entry relative to the page ("./assets/…"): under /s/<id>
       // that is /s/assets/…, a 404, and the app never starts. A base element makes it
       // the root again, for the addresses the app acts on (appLinkPath). The app asks

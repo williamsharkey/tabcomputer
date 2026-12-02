@@ -6,7 +6,7 @@ export default function lanes(g) {
   if (g.over) { p.vel.x = 0; return; }
   const x = g.input.axis('move').x;
   if (Math.abs(x) < 0.5) p.data.ready = true;
-  else if (p.data.ready) { p.data.lane = Math.max(-1, Math.min(1, p.data.lane + Math.sign(x))); p.data.ready = false; g.sfx('swish'); }
+  else if (p.data.ready !== false) { p.data.lane = Math.max(-1, Math.min(1, p.data.lane + Math.sign(x))); p.data.ready = false; g.sfx('swish'); }
   const want = p.data.lane * g.tune.laneWidth;
   p.vel.x = Math.max(-1, Math.min(1, (want - p.pos.x) * 4)) * g.tune.laneSpeed;
   if (Math.abs(want - p.pos.x) < 0.05) { p.pos.x = want; p.vel.x = 0; }

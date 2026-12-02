@@ -65,9 +65,22 @@ const SUGGESTIONS: Record<string, string[]> = {
   ],
 };
 
-const FULL_CSS = '.sd-win.gs-full{position:fixed!important;inset:0!important;width:auto!important;height:auto!important;z-index:100001!important;border-radius:0!important;box-shadow:none!important}.sd-win.gs-full>.sd-titlebar,.sd-win.gs-full>.sd-resize{display:none!important}.sd-win.gs-full .sd-body{border-radius:0!important}'
+const FULL_CSS = '.sd-win.gs-full.sd-opening{opacity:1!important;transform:none!important}.sd-win.gs-full{transition:none!important}'
+  + '.gs-bar button.gs-dot{min-width:0;width:22px;padding:0;border:0;background:none;box-shadow:none;display:inline-flex;align-items:center;justify-content:center}.gs-dot i{display:block;width:13px;height:13px;border-radius:50%;background:#febc2e;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25)}.gs-dot:hover i{background:#ffcc4d}'
+  + '.sd-win.gs-full{position:fixed!important;inset:0!important;width:auto!important;height:auto!important;z-index:100001!important;border-radius:0!important;box-shadow:none!important}.sd-win.gs-full>.sd-titlebar,.sd-win.gs-full>.sd-resize{display:none!important}.sd-win.gs-full .sd-body{border-radius:0!important}'
   // on a phone the studio ends above the home pill's strip, and the prompt bar clears the pill's touch area (44 px tall)
   + '.sd-phone .sd-win.gs-full{top:env(safe-area-inset-top)!important;bottom:var(--sd-pill-h,22px)!important}.sd-phone .sd-win.gs-full .gs-promptbar{padding-bottom:calc(50px - var(--sd-pill-h,22px))!important}';
+/** The tiles' overlays: a caption along the bottom of each tile, a tag on picked ones, the hovered one's edge lit */
+const SPOT_CSS = '.gs-spot{position:absolute;box-sizing:border-box;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;overflow:hidden;transition:box-shadow .12s;font:600 12px/1.25 system-ui,-apple-system,sans-serif;color:#fff}'
+  + '.gs-spot.gs-on{box-shadow:inset 0 0 0 2px rgba(126,240,193,.9)}.gs-spot.gs-picked{box-shadow:inset 0 0 0 3px #ffb347}.gs-spot.gs-picked.gs-on{box-shadow:inset 0 0 0 3px #ffc970}'
+  + '.gs-tag{margin:6px;padding:2px 8px;border-radius:8px;background:#ffb347;color:#1d1307;font:800 10.5px/1.4 system-ui,sans-serif;letter-spacing:.06em;visibility:hidden}.gs-spot.gs-tagged .gs-tag{visibility:visible}'
+  + '.gs-msg{align-self:center;max-width:86%;text-align:center;white-space:pre-line;font:800 13px/1.25 system-ui,sans-serif;padding:4px 10px;border-radius:8px;background:rgba(8,9,14,.6)}.gs-msg:empty{display:none}'
+  + '.gs-cap{align-self:stretch;display:flex;gap:8px;align-items:baseline;padding:16px 8px 6px;background:linear-gradient(rgba(8,9,14,0),rgba(8,9,14,.72));min-width:0}'
+  + '.gs-cap b{flex:0 0 auto;max-width:62%;min-width:0;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.6)}'
+  + '.gs-cap span{flex:1 1 auto;min-width:0;text-align:right;font-weight:500;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}'
+  + '.gs-spot.gs-on .gs-cap{background:linear-gradient(rgba(8,9,14,0),rgba(8,9,14,.85))}.gs-loading{opacity:.5}'
+  // one game playing: its numbers as a chip top-left, nothing along the bottom (the controls live there)
+  + '.gs-single .gs-spot{flex-direction:column-reverse;justify-content:flex-end}.gs-single .gs-cap{align-self:flex-start;margin:8px;padding:3px 10px;border-radius:8px;background:rgba(8,9,14,.55);font-size:14px}.gs-single .gs-cap b{display:none}.gs-single .gs-cap span{opacity:1;font-weight:600}.gs-single .gs-cap span:empty{display:none}.gs-single .gs-cap:has(span:empty){display:none}.gs-single .gs-msg{margin:auto;font-size:22px;padding:10px 20px}';
 const ROLE_FILES = S.TEXTS.ROLE_FILES;
 /** Live Claude terminals at once: each is a few hundred MB */
 const maxAgents = () => (((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 8 ? 2 : 4);
@@ -81,20 +94,19 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
   root.tabIndex = 0;
   root.style.cssText = 'display:flex;flex-direction:column;height:100%;outline:none';
   root.innerHTML = `
-    <div class="sd-toolbar" style="gap:8px;flex-wrap:wrap;align-items:center">
+    <div class="sd-toolbar gs-bar" style="gap:6px;flex-wrap:nowrap;align-items:center;min-width:0">
+      <button class="sd-btn" data-act="full"></button>
       <div class="gs-modes" style="display:flex;gap:4px">
         <button class="sd-btn" data-mode="wall">Wall</button><button class="sd-btn" data-mode="play">Play</button><button class="sd-btn" data-mode="tiles">Tiles</button>
       </div>
-      <b class="gs-title" style="margin-left:6px"></b>
-      <span class="gs-badge sd-small" style="opacity:.75"></span>
-      <span class="gs-status sd-small" style="display:none;padding:2px 8px;border-radius:10px;background:rgba(126,240,193,.16);cursor:pointer" title="Show the agents"></span>
-      <span style="flex:1"></span>
-      <button class="sd-btn" data-act="refresh" title="Rebuild the level, keep the player and score">⟳ Refresh Scene</button>
-      <button class="sd-btn" data-act="pause">⏸</button>
-      <button class="sd-btn" data-act="agents" title="Agents over the game (\`)">Agents \`</button>
-      <button class="sd-btn" data-act="signals">Signals <span class="gs-sigcount"></span></button>
-      <button class="sd-btn" data-act="publish" title="GitHub repository + Pages">Publish</button>
-      <button class="sd-btn" data-act="full"></button>
+      <b class="gs-title" style="margin-left:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:30%"></b>
+      <span class="gs-badge sd-small" style="opacity:.7;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span>
+      <span class="gs-status sd-small" style="display:none;padding:2px 8px;border-radius:10px;background:rgba(126,240,193,.16);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto" title="Show the agents"></span>
+      <button class="sd-btn gs-playonly" data-act="refresh" title="Refresh Scene: rebuild the level, keep the player and score">⟳</button>
+      <button class="sd-btn gs-playonly" data-act="pause" title="Pause">⏸</button>
+      <button class="sd-btn gs-playonly" data-act="agents" title="Agents over the game (\`)">Agents</button>
+      <button class="sd-btn gs-playonly" data-act="signals" title="Errors and watches from the running game">Signals <span class="gs-sigcount"></span></button>
+      <button class="sd-btn gs-playonly" data-act="publish" title="GitHub repository + Pages">Publish</button>
     </div>
     <div class="gs-main" style="display:flex;flex:1;min-height:0;background:#101118;color:#e8e9f0">
      <div class="gs-game" style="position:relative;flex:1;min-width:0">
@@ -121,12 +133,15 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     </div>`;
   const win = wm.createWindow({ appId: 'gamestudio', title: 'Game Studio', width: Math.min(1100, wa.width - 40), height: Math.min(720, wa.height - 40), content: { kind: 'dom', element: root } });
   const $ = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector(sel) as T;
-  if (!document.getElementById('gs-full-css')) { const st = document.createElement('style'); st.id = 'gs-full-css'; st.textContent = FULL_CSS; document.head.appendChild(st); }
+  if (!document.getElementById('gs-full-css')) { const st = document.createElement('style'); st.id = 'gs-full-css'; st.textContent = FULL_CSS + SPOT_CSS; document.head.appendChild(st); }
   const setFull = (on: boolean, init = false) => {
     win.element.classList.toggle('gs-full', on);
+    // full screen: a yellow dot (like a window's minimize light) shows the desktop; in a window the title bar has its own lights
     const b = $('[data-act=full]');
-    b.textContent = on ? 'Desktop' : '⛶ Full screen';
-    b.title = on ? 'Show the desktop behind the studio: your files, a terminal, other apps (os.tabcomputer.com is the desktop on its own)' : 'The studio over the whole page';
+    b.classList.toggle('gs-dot', on);
+    if (on) b.innerHTML = '<i></i>'; else b.textContent = '⛶';
+    b.title = on ? 'Show the desktop behind the studio: your files, a terminal, other apps (os.tabcomputer.com is the desktop on its own)' : 'Full screen: the studio over the whole page';
+    b.setAttribute('aria-label', on ? 'Show the desktop' : 'Full screen');
     if (!on && !init && win.state !== 'maximized') win.maximize();
   };
   setFull(args.full === true, true);
@@ -193,36 +208,57 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     showPicks();
   });
 
+  /** One overlay per spot, the size of its tile: a caption along the bottom (title, then the game's numbers), a tag for picked tiles, the message in the middle */
+  const spot = () => {
+    const d = document.createElement('div'); d.className = 'gs-spot';
+    d.innerHTML = '<span class="gs-tag"></span><div class="gs-msg"></div><div class="gs-cap"><b></b><span></span></div>';
+    return d;
+  };
+  const setText = (el: Element | null, t: string) => { if (el && el.textContent !== t) el.textContent = t; };
+  const place = (d: HTMLElement, r: { x: number; y: number; w: number; h: number }) => {
+    const v = `${r.x}px,${r.y}px,${r.w}px,${r.h}px`;
+    if (d.dataset.r === v) return;
+    d.dataset.r = v;
+    Object.assign(d.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+  };
+  const fmt = (v: unknown) => (typeof v === 'number' ? String(Math.round(v * 10) / 10) : String(v));
   function drawHud() {
-    // each tile's HUD as text over its corner; the edit badge
     const n = stage.tiles.length;
     const spots = Math.max(n, stage.slots);
-    if (huds.childElementCount !== spots) { huds.innerHTML = ''; for (let i = 0; i < spots; i++) { const d = document.createElement('div'); d.style.cssText = 'position:absolute;font:600 12px system-ui;color:#fff;text-shadow:0 1px 2px #000;white-space:pre-wrap;padding:4px 6px'; huds.appendChild(d); } }
+    if (huds.childElementCount !== spots) { huds.innerHTML = ''; for (let i = 0; i < spots; i++) huds.appendChild(spot()); }
+    huds.classList.toggle('gs-single', mode === 'play' || n === 1 && stage.slots <= 1);
     // spots still loading: their name, dimmed, where the game will appear
     const filled = new Set(stage.tiles.map((t: any) => t.slot));
     for (let k = 0, j = n; k < stage.slots && j < spots; k++) {
       if (filled.has(k)) continue;
       const d = huds.children[j++] as HTMLElement; const r = stage.rects[k]; if (!r) continue;
-      d.style.left = `${r.x}px`; d.style.top = `${r.y}px`; d.style.outline = 'none'; d.style.opacity = '.45';
-      const text = `${slotTitles[k] ?? ''} …`;
-      if (d.textContent !== text) d.textContent = text;
+      place(d, r); d.className = 'gs-spot gs-loading';
+      setText(d.querySelector('.gs-cap b'), slotTitles[k] ?? ''); setText(d.querySelector('.gs-cap span'), '…'); setText(d.querySelector('.gs-tag'), ''); setText(d.querySelector('.gs-msg'), '');
     }
     stage.tiles.forEach((t: any, i: number) => {
       const d = huds.children[i] as HTMLElement;
-      d.style.opacity = '1';
-      d.style.left = `${t.rect.x}px`; d.style.top = `${t.rect.y}px`; d.style.maxWidth = `${Math.max(40, t.rect.w - 12)}px`; d.style.overflow = 'hidden';
-      const label = mode === 'wall' ? `${wallGames[i]?.title ?? ''}${picks.includes(i) ? `  ✓ ${picks.indexOf(i) === 0 ? 'base' : 'pick'}` : ''}\n` : mode === 'tiles' ? `${tiles[i]?.id ?? ''}${tiles[i]?.pinned ? ' 📌' : ''}${tiles[i]?.promoted ? ' ★' : ''}\n` : '';
-      const vals = Object.entries(t.game.hud.values).map(([k, v]) => `${k}: ${typeof v === 'number' ? Math.round((v as number) * 10) / 10 : v}`).join('  ');
+      place(d, t.rect);
+      const pick = mode === 'wall' ? picks.indexOf(i) : -1;
+      const tile = mode === 'tiles' ? tiles[i] : null;
+      const tag = pick === 0 ? 'BASE' : pick > 0 ? `+ PICK ${pick}` : tile ? `${tile.pinned ? '📌 ' : ''}${tile.promoted ? '★ ' : ''}${tile.trashed ? '✕' : ''}`.trim() : '';
+      const cls = `gs-spot${i === stage.active && n > 1 ? ' gs-on' : ''}${pick >= 0 ? ' gs-picked' : ''}${tag ? ' gs-tagged' : ''}`;
+      if (d.className !== cls) d.className = cls;
+      setText(d.querySelector('.gs-tag'), tag);
+      const title = mode === 'wall' ? wallGames[i]?.title ?? '' : mode === 'tiles' ? tile?.id ?? '' : '';
+      setText(d.querySelector('.gs-cap b'), title);
+      const vals = Object.entries(t.game.hud.values).slice(0, 4).map(([k, v]) => `${k} ${fmt(v)}`).join(' · ');
+      setText(d.querySelector('.gs-cap span'), vals);
+      // on a grid of games, the message's first line (GAME OVER), not its "press R"
       const msg = t.game.hud.messages.at(-1)?.text ?? '';
-      const text = `${label}${vals}${msg ? `\n${msg}` : ''}`;
-      if (d.textContent !== text) d.textContent = text;
-      d.style.outline = i === stage.active && n > 1 ? '2px solid #7ef0c1' : 'none';
+      setText(d.querySelector('.gs-msg'), n > 1 ? msg.split('\n')[0] : msg);
     });
     if (session && mode === 'play') {
       const e = session.edits.at(-1);
       const fresh = started && performance.now() - started.at < 6000 ? `playing in ${started.ms} ms · ` : '';
-      const txt = `${fresh}${stage.frameTime()} ms/frame${e ? ` · last edit ${e.rel}: ${e.level} ${e.ms} ms` : ''}${session.game.over ? ` · ${session.game.over}` : ''}`;
+      const txt = `${fresh}${e ? `edit ${e.rel} in ${e.ms} ms` : ''}`.replace(/ · $/, '');
       if (badge.textContent !== txt) badge.textContent = txt;
+      const tip = `${stage.frameTime()} ms/frame${e ? ` · last edit ${e.rel}: ${e.level} ${e.ms} ms` : ''}`;
+      if (badge.title !== tip) badge.title = tip;
     }
   }
 
@@ -241,8 +277,8 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
   // ── Wall ──
   async function showWall() {
     mode = 'wall'; clearStage(); markMode();
-    $('.gs-title').textContent = 'Pick games to start from';
-    badge.textContent = 'loading presets…';
+    $('.gs-title').textContent = '';
+    badge.textContent = 'loading games…';
     const list = await S.presets();
     const run = ++loadRun;
     wallGames = [];
@@ -292,7 +328,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     }
     await Promise.all(shown);
     if (run !== loadRun) return;
-    badge.textContent = `${wallGames.length} games, one WebGL context · hover to play, click to pick`;
+    badge.textContent = 'Hover to play · click up to 3 to combine';
     showPicks();
   }
 
@@ -396,7 +432,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     tiles.forEach((t, i) => { t.game = games[i]; stage.add(games[i], { slot: i }); });
     placeTileBar();
     showPicks();
-    badge.textContent = `${tiles.length} variants · ${stage.frameTime()} ms/frame`;
+    badge.textContent = `${tiles.length} variants`;
   }
   function placeTileBar() {
     tilebar.innerHTML = '';
@@ -587,6 +623,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
   // ── toolbar ──
   function markMode() {
     for (const b of root.querySelectorAll<HTMLButtonElement>('.gs-modes button')) b.style.outline = b.dataset.mode === mode ? '2px solid #7ef0c1' : 'none';
+    for (const b of root.querySelectorAll<HTMLElement>('.gs-playonly')) b.style.display = mode === 'play' ? '' : 'none';
     ($<HTMLSelectElement>('.gs-size')).style.display = mode === 'tiles' ? '' : 'none';
     prompt.placeholder = mode === 'tiles' ? 'Direction for the next batch (e.g. faster and more chaotic)' : mode === 'wall' ? 'Describe the game (e.g. a zombie lawnmower where mowing over zombies scores)' : 'Ask the master agent (or open the agents with `)';
     ($('[data-act=go]')).textContent = mode === 'tiles' ? 'Next batch' : mode === 'wall' ? 'Go' : 'Ask';

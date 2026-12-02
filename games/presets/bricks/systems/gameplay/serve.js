@@ -12,5 +12,6 @@ export default function serve(g, dt) {
   ball.data.waiting = false;
   const s = g.tune.ballSpeed;
   ball.vel.set(g.random(-0.5, 0.5) * s, 0, -0.85 * s);
+  g.emit('serve');
   g.sfx('serve');
 }

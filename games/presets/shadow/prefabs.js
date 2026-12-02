@@ -9,8 +9,8 @@ export default {
     { shape: 'capsule', size: [0.8, 1.5], color: 4, at: [0, 0.75, 0] },
     { shape: 'cone', size: [6.9, 6], color: 2, at: [0, 0.3, 3], rot: [-1.57, 0, 0], opacity: 0.18 },
   ] },
-  wall: { tags: ['solid'], parts: [{ shape: 'box', size: [1, 2, 1], color: 5, at: [0, 1, 0] }] },
-  gem: { tags: ['pickup'], radius: 0.4, parts: [{ shape: 'box', size: [0.35, 0.35, 0.35], color: 6, emissive: 6, at: [0, 0.4, 0], rot: [0.6, 0.6, 0] }] },
-  exit: { tags: ['goal'], radius: 0.8, parts: [{ shape: 'ring', size: [1.6], color: 1, emissive: 1, at: [0, 0.05, 0], rot: [-1.57, 0, 0] }] },
+  cover: { tags: ['solid'], parts: [{ shape: 'box', size: [1, 2, 1], color: 5, at: [0, 1, 0] }] },
+  jewel: { tags: ['pickup'], radius: 0.4, parts: [{ shape: 'box', size: [0.35, 0.35, 0.35], color: 6, emissive: 6, at: [0, 0.4, 0], rot: [0.6, 0.6, 0] }] },
+  hatch: { tags: ['goal'], radius: 0.8, parts: [{ shape: 'ring', size: [1.6], color: 1, emissive: 1, at: [0, 0.05, 0], rot: [-1.57, 0, 0] }] },
   floor: { tags: ['ground'], parts: [{ shape: 'plane', size: [30, 30], color: 0 }] },
 };

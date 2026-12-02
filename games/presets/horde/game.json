@@ -5,7 +5,7 @@
   "tags": ["survive", "waves", "auto-attack", "top-down"],
   "camera": { "rig": "follow", "target": "player", "height": 16, "distance": 10 },
   "inputs": { "move": "wasd|arrows" },
-  "tunables": { "speed": 5, "enemySpeed": 2.2, "spawnEvery": 1.2, "fireEvery": 0.45, "range": 9, "boltSpeed": 16, "touchDamage": 1.5, "arena": 22 },
+  "tunables": { "speed": 5, "enemySpeed": 2.2, "spawnEvery": 1.2, "fireEvery": 0.45, "range": 9, "boltSpeed": 16, "touchDamage": 1.5, "arena": 22, "waveTime": 20, "spawnNear": 12, "spawnFar": 16, "waveSpeedUp": 0.1, "maxHp": 10, "gemHeal": 0.25, "boltLife": 1.5 },
   "state": { "score": 0, "hp": 10, "wave": 1 },
   "sky": 7,
   "systems": [

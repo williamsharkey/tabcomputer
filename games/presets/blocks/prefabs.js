@@ -11,5 +11,5 @@ export default {
     { shape: 'box', size: [0.4, 0.4, 1.02], color: 6, emissive: 6, at: [0.1, 0.6, 0] },
     { shape: 'box', size: [1.02, 0.3, 0.3], color: 6, emissive: 6, at: [0, 0.3, 0.2] },
   ] },
-  grass: { tags: ['ground'], parts: [{ shape: 'plane', size: [21, 21], color: 1 }] },
+  turf: { tags: ['ground'], parts: [{ shape: 'plane', size: [21, 21], color: 1 }] },
 };

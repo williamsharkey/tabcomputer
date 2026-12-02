@@ -7,7 +7,7 @@ export default function setup(g) {
   PATH.forEach(([x, z], i) => g.spawn('waypoint', { key: `waypoint-${i}`, pos: [x, 0, z], data: { index: i } }));
   const [bx, bz] = PATH[PATH.length - 1];
   g.spawn('base', { key: 'base', pos: [bx + 2, 0, bz] });
-  PADS.forEach(([x, z], i) => g.spawn('pad', { key: `pad-${i}`, pos: [x, 0, z] }));
+  PADS.forEach(([x, z], i) => g.spawn('site', { key: `pad-${i}`, pos: [x, 0, z] }));
   g.spawn('player', { key: 'player', pos: [-6, 0, 0] });
   g.state.gold = g.tune.startGold;
   g.state.base = g.tune.baseHp;

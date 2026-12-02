@@ -9,5 +9,6 @@ export default function fire(g, dt) {
   g.state.fireClock = 0;
   const v = g.tune.bulletSpeed;
   g.spawn('bullet', { pos: p.pos.toArray(), vel: [Math.sin(p.rot.y) * v, 0, Math.cos(p.rot.y) * v] });
+  g.emit('shot');
   g.sfx('shoot');
 }

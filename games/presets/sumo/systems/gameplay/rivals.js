@@ -12,9 +12,10 @@ export default function rivals(g, dt) {
     e.vel.scale(Math.max(0, 1 - g.tune.friction * dt));
     e.rot.y = Math.atan2(want.x, want.z);
     e.data.dashClock = (e.data.dashClock ?? g.random(0, 1)) + dt;
-    if (foe && foe.pos.dist2d(e.pos) < g.tune.aiDashRange && e.data.dashClock > g.tune.dashEvery * 1.5) {
+    if (foe && foe.pos.dist2d(e.pos) < g.tune.aiDashRange && e.data.dashClock > g.tune.aiDashEvery) {
       e.data.dashClock = 0;
       e.vel.set(want.x * g.tune.dashSpeed, 0, want.z * g.tune.dashSpeed);
+      g.emit('dash', e);
     }
   });
 }

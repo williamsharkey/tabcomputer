@@ -1,6 +1,6 @@
-// A ball rolling slowly over the cup drops in; the cup moves to the next hole. The last hole ends the round.
+// The ball rolling slowly over the cup drops in; the cup moves to the next hole. The last hole ends the round.
 export default function cup(g) {
-  const p = g.player, c = g.first('goal');
+  const p = g.first('golfball'), c = g.first('cup');
   if (!p || !c || g.over) return;
   if (p.pos.dist2d(c.pos) > g.tune.cupRadius || p.vel.len() > g.tune.sinkSpeed) return;
   p.vel.set(0, 0, 0);

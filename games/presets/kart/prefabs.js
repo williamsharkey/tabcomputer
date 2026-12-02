@@ -8,7 +8,7 @@ export default {
     { shape: 'cylinder', size: [0.5, 0.3], color: 5, at: [0.7, 0.25, -0.7], rot: [0, 0, 1.57] },
     { shape: 'cylinder', size: [0.5, 0.3], color: 5, at: [-0.7, 0.25, -0.7], rot: [0, 0, 1.57] },
   ] },
-  gate: { tags: ['checkpoint'], radius: 3.5, parts: [{ shape: 'torus', size: [6, 0.3], color: 6, emissive: 6, at: [0, 2.5, 0] }] },
+  gate: { tags: ['goal'], radius: 3.5, parts: [{ shape: 'torus', size: [6, 0.3], color: 6, emissive: 6, at: [0, 2.5, 0] }] },
   tire: { tags: ['solid'], radius: 0.7, parts: [{ shape: 'torus', size: [1.2, 0.4], color: 5, at: [0, 0.2, 0], rot: [1.57, 0, 0] }] },
   road: { tags: ['ground'], parts: [{ shape: 'plane', size: [70, 50], color: 0 }] },
 };

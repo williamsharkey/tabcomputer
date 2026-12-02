@@ -5,7 +5,7 @@
   "tags": ["runner", "endless", "lanes", "chase"],
   "camera": { "rig": "chase", "target": "player", "height": 3, "distance": 6 },
   "inputs": { "move": "wasd|arrows", "jump": "space" },
-  "tunables": { "laneWidth": 2.2, "laneSpeed": 12, "jumpSpeed": 9, "gravity": 25, "startSpeed": 10, "speedGain": 0.15, "maxSpeed": 25, "rowEvery": 9, "spawnAhead": 70, "lives": 3, "coinPoints": 10, "barrierHeight": 0.7 },
+  "tunables": { "laneWidth": 2.2, "laneSpeed": 12, "jumpSpeed": 9, "gravity": 25, "startSpeed": 10, "speedGain": 0.15, "maxSpeed": 25, "rowEvery": 9, "spawnAhead": 70, "lives": 3, "coinPoints": 10, "barrierHeight": 0.7, "behind": 8 },
   "state": { "score": 0, "distance": 0, "lives": 3, "speed": 10, "coins": 0 },
   "sky": 7,
   "bot": "auto",

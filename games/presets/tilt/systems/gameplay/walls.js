@@ -8,6 +8,6 @@ export default function walls(g) {
     if (ox <= 0 || oz <= 0) return;
     if (ox < oz) { p.pos.x += Math.sign(dx) * ox; p.vel.x = Math.sign(dx) * Math.abs(p.vel.x) * g.tune.bounce; }
     else { p.pos.z += Math.sign(dz) * oz; p.vel.z = Math.sign(dz) * Math.abs(p.vel.z) * g.tune.bounce; }
-    if (p.vel.len() > 2) g.sfx('clack');
+    if (p.vel.len() > 2) { g.sfx('clack'); g.emit('clack'); }
   });
 }

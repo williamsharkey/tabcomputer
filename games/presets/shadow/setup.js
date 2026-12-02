@@ -5,9 +5,9 @@ const GEMS = [[-11, 9], [11, 9], [-3, 3], [11, -10], [-11, -10]];
 
 export default function setup(g) {
   g.spawn('floor', { key: 'floor' });
-  WALLS.forEach(([x, z, w, d], i) => g.spawn('wall', { key: `wall-${i}`, pos: [x, 0, z], scale: [w, 1, d] }));
+  WALLS.forEach(([x, z, w, d], i) => g.spawn('cover', { key: `wall-${i}`, pos: [x, 0, z], scale: [w, 1, d] }));
   GUARDS.forEach((route, i) => g.spawn('guard', { key: `guard-${i}`, pos: [route[0][0], 0, route[0][1]], data: { route, leg: 1 } }));
-  GEMS.forEach(([x, z], i) => g.spawn('gem', { key: `gem-${i}`, pos: [x, 0, z] }));
-  g.spawn('exit', { key: 'exit', pos: [0, 0, -12] });
+  GEMS.forEach(([x, z], i) => g.spawn('jewel', { key: `gem-${i}`, pos: [x, 0, z] }));
+  g.spawn('hatch', { key: 'exit', pos: [0, 0, -12] });
   g.spawn('player', { key: 'player', pos: [0, 0, 12], rot: [0, Math.PI, 0] });
 }

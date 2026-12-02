@@ -9,7 +9,8 @@ export default function spawn(g) {
   const bad = g.pick(lanes);
   if (row > 1) g.spawn('barrier', { pos: [bad * w, 0, z] });
   const good = g.pick(lanes.filter((l) => l !== bad));
-  g.spawn('coin', { pos: [good * w, 0, z] });
+  g.spawn('token', { pos: [good * w, 0, z] });
+  g.emit('row');
   g.spawn('post', { pos: [-2.6 * w, 0, z] });
   g.spawn('post', { pos: [2.6 * w, 0, z] });
 }

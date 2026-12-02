@@ -9,7 +9,7 @@ export default {
     { shape: 'box', size: [0.2, 0.5, 0.2], color: 5, at: [-0.7, 0.25, 0] },
     { shape: 'box', size: [0.2, 0.5, 0.2], color: 5, at: [0.7, 0.25, 0] },
   ] },
-  coin: { tags: ['pickup', 'scroll'], radius: 0.5, parts: [{ shape: 'cylinder', size: [0.6, 0.1], color: 6, emissive: 6, at: [0, 0.8, 0], rot: [0, 0, 1.57] }] },
+  token: { tags: ['pickup', 'scroll'], radius: 0.5, parts: [{ shape: 'cylinder', size: [0.6, 0.1], color: 6, emissive: 6, at: [0, 0.8, 0], rot: [0, 0, 1.57] }] },
   post: { tags: ['scroll'], parts: [{ shape: 'box', size: [0.4, 2, 0.4], color: 1, at: [0, 1, 0] }] },
   track: { tags: ['ground'], parts: [{ shape: 'plane', size: [7, 200], color: 0 }, { shape: 'plane', size: [60, 200], color: 5, at: [0, -0.01, 0] }] },
 };

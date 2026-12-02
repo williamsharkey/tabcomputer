@@ -8,7 +8,8 @@ export default function towers(g, dt) {
     if (!target) return;
     t.data.clock = 0;
     const dir = target.pos.clone().sub(t.pos); dir.y = 0; dir.norm();
-    g.spawn('bolt', { pos: t.pos.toArray(), vel: [dir.x * g.tune.boltSpeed, 0, dir.z * g.tune.boltSpeed] });
+    g.spawn('dart', { pos: t.pos.toArray(), vel: [dir.x * g.tune.boltSpeed, 0, dir.z * g.tune.boltSpeed] });
+    g.emit('shot', t);
     g.sfx('shoot');
   });
 }

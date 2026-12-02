@@ -1,7 +1,9 @@
 // Creeps appear at the start of the path; each wave they are tougher.
 export default function waves(g, dt) {
   if (!g.player || g.over) return;
-  g.state.wave = 1 + Math.floor(g.t / g.tune.waveEvery);
+  const wave = 1 + Math.floor(g.t / g.tune.waveEvery);
+  if (wave > g.state.wave) g.emit('wave');
+  g.state.wave = wave;
   g.state.spawnClock = (g.state.spawnClock ?? 0) + dt;
   if (g.state.spawnClock < g.tune.spawnEvery) return;
   g.state.spawnClock = 0;

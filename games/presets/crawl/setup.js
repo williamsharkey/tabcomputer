@@ -1,4 +1,4 @@
-// Level: one letter per cell. # wall, D door, k key, $ coin, P start, X exit.
+// Level: one letter per cell. # wall, D door, k key, $ gold coin, P start, X exit.
 const MAP = [
   '##########',
   '#P..#..$.#',
@@ -10,7 +10,7 @@ const MAP = [
   '#X..$....#',
   '##########',
 ];
-const PREFAB = { '#': 'wall', D: 'door', k: 'key', $: 'coin', P: 'player', X: 'exit' };
+const PREFAB = { '#': 'wall', D: 'door', k: 'key', $: 'gold', P: 'player', X: 'exit' };
 
 export default function setup(g) {
   const c = g.tune.cell;

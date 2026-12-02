@@ -5,10 +5,10 @@ const GEMS = [[-4, 7], [-1, 7], [2, 7], [5, 7], [7.5, 5], [7.5, 2], [5, 0], [2, 
 
 export default function setup(g) {
   g.spawn('board', { key: 'board' });
-  WALLS.forEach(([x, z, w, d], i) => g.spawn('wall', { key: `wall-${i}`, pos: [x, 0, z], scale: [w, 1, d] }));
+  WALLS.forEach(([x, z, w, d], i) => g.spawn('ridge', { key: `wall-${i}`, pos: [x, 0, z], scale: [w, 1, d] }));
   HOLES.forEach(([x, z], i) => g.spawn('hole', { key: `hole-${i}`, pos: [x, 0, z] }));
-  GEMS.forEach(([x, z], i) => g.spawn('gem', { key: `gem-${i}`, pos: [x, 0, z] }));
-  g.spawn('goal', { key: 'goal', pos: [7.5, 0, -7.5] });
+  GEMS.forEach(([x, z], i) => g.spawn('crystal', { key: `gem-${i}`, pos: [x, 0, z] }));
+  g.spawn('finish', { key: 'finish', pos: [7.5, 0, -7.5] });
   g.spawn('player', { key: 'player', pos: [-7, 0, 7] });
   g.state.lives = g.tune.lives;
 }

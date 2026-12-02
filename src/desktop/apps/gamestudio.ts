@@ -30,7 +30,49 @@ const CLAUDE_ONWARD: Array<[string, RegExp]> = [['theme', /Choose the text style
 const CLAUDE_WORKING = /esc to interrupt/i;
 const CLAUDE_READY = /\? for shortcuts|^[\s│|]*❯[\s│|]*$/m;
 /** Full screen: the studio over the menu bar and dock (tabcomputer.com); "Desktop" shows the computer behind it */
-const FULL_CSS = '.sd-win.gs-full{position:fixed!important;inset:0!important;width:auto!important;height:auto!important;z-index:100001!important;border-radius:0!important;box-shadow:none!important}.sd-win.gs-full>.sd-titlebar,.sd-win.gs-full>.sd-resize{display:none!important}.sd-win.gs-full .sd-body{border-radius:0!important}';
+/** Example prompts for each mode, shown above the empty prompt box; the last is nearest the box */
+const SUGGESTIONS: Record<string, string[]> = {
+  wall: [
+    'a penguin sliding downhill, dodging trees and catching fish',
+    'a cozy farm: plant, water and harvest before winter comes',
+    'a lighthouse keeper guiding boats past the rocks at night with the beam',
+    'a sumo match on an ice platform that shrinks every round',
+    'a kart race on a candy track with drifting and boost pads',
+    'a spooky first-person maze: find 3 keys to open the locked door',
+    'catch falling stars, for a 5-year-old: no way to lose',
+    'build walls to slow a slime horde before it reaches the castle',
+    'a zombie lawnmower where mowing over zombies scores',
+    'mole daddy - invaders are coming into your underground tunnel network. you must protect your family from invaders, dig, set traps, etc',
+  ],
+  play: [
+    'add a boss at the end',
+    'make the enemies smarter',
+    'add a second level',
+    'make hits feel punchier',
+    'make it look like candy',
+    'add music that speeds up when it gets tense',
+    'add a timer and a best score',
+    'make it work on my phone',
+    'too hard, make it easier',
+    'make it harder each wave',
+  ],
+  tiles: [
+    'weirder',
+    'night time',
+    'bigger levels',
+    'more colorful',
+    'for a young kid',
+    'more enemies',
+    'simpler controls',
+    'calmer and cozier',
+    'fewer rules, more action',
+    'faster and more chaotic',
+  ],
+};
+
+const FULL_CSS = '.sd-win.gs-full{position:fixed!important;inset:0!important;width:auto!important;height:auto!important;z-index:100001!important;border-radius:0!important;box-shadow:none!important}.sd-win.gs-full>.sd-titlebar,.sd-win.gs-full>.sd-resize{display:none!important}.sd-win.gs-full .sd-body{border-radius:0!important}'
+  // on a phone the studio ends above the home pill's strip, and the prompt bar clears the pill's touch area (44 px tall)
+  + '.sd-phone .sd-win.gs-full{top:env(safe-area-inset-top)!important;bottom:var(--sd-pill-h,22px)!important}.sd-phone .sd-win.gs-full .gs-promptbar{padding-bottom:calc(50px - var(--sd-pill-h,22px))!important}';
 const ROLE_FILES = S.TEXTS.ROLE_FILES;
 /** Live Claude terminals at once: each is a few hundred MB */
 const maxAgents = () => (((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 8 ? 2 : 4);
@@ -75,7 +117,8 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
         <div class="gs-terms" style="position:relative;flex:1;min-height:0"></div>
       </div>
     </div>
-    <div class="gs-promptbar" style="display:flex;gap:6px;padding:6px;align-items:center;border-top:1px solid rgba(128,128,128,.25)">
+    <div class="gs-promptbar" style="position:relative;display:flex;gap:6px;padding:6px;align-items:center;border-top:1px solid rgba(128,128,128,.25)">
+      <div class="gs-suggest" role="listbox" style="display:none;position:absolute;bottom:100%;z-index:5;max-width:min(640px,calc(100% - 12px));margin-bottom:4px;padding:4px;border-radius:8px;background:#14151d;color:#e8e9f0;border:1px solid rgba(255,255,255,.18);box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:13px"></div>
       <span class="gs-picks sd-small" style="min-width:140px;opacity:.8"></span>
       <input class="gs-prompt" placeholder="Describe the game (e.g. a zombie lawnmower where mowing over zombies scores)" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;font:inherit">
       <select class="gs-size" title="Tiles" style="display:none"><option>4</option><option>6</option><option selected>8</option><option>12</option><option>16</option></select>
@@ -213,8 +256,12 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     stage.reserve(list.length);
     slotTitles = list.map((p) => p.title);
     const texts = new Map<string, Promise<string>>();
+    // the index lists each preset's files: an optional file it doesn't list (bot.js, signals.json) is
+    // missing without asking the server, so the console has no 404s
+    const has = new Set(list.flatMap((p) => p.files.map((rel) => `${p.id}/${rel}`)));
     const get = (id: string, rel: string) => {
       const k = `${id}/${rel}`;
+      if (!has.has(k)) return Promise.reject(new Error(`${k}: not in the preset`));
       if (!texts.has(k)) texts.set(k, fetch(`${S.SITE_GAMES}/presets/${k}`).then((r) => { if (!r.ok) throw new Error(`${k}: ${r.status}`); return r.text(); }));
       return texts.get(k)!;
     };
@@ -499,6 +546,43 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     sigList.scrollTop = sigList.scrollHeight;
     if (channel === 'errors') $('.gs-sigcount').textContent = String(++sigCount);
   }
+
+  // ── example prompts: hovering (or focusing) the empty prompt box shows ten above it to pick ──
+  const suggest = $('.gs-suggest');
+  let overSuggest = false, overPrompt = false, hideTimer = 0;
+  const renderSuggest = () => {
+    // the list reads top to bottom; the last one sits next to the box
+    suggest.innerHTML = '';
+    for (const text of SUGGESTIONS[mode] ?? SUGGESTIONS.wall) {
+      const it = document.createElement('div');
+      it.className = 'gs-suggest-item'; it.setAttribute('role', 'option'); it.textContent = text; it.title = text;
+      it.style.cssText = 'padding:5px 8px;border-radius:5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+      it.onmouseenter = () => { it.style.background = 'rgba(126,240,193,.16)'; };
+      it.onmouseleave = () => { it.style.background = ''; };
+      // mousedown, not click: the box keeps focus, so the menu doesn't blink shut first
+      it.onmousedown = (e) => { e.preventDefault(); prompt.value = text; showSuggest(false); prompt.focus(); prompt.setSelectionRange(text.length, text.length); };
+      suggest.appendChild(it);
+    }
+  };
+  const showSuggest = (on: boolean) => {
+    clearTimeout(hideTimer);
+    if (on && !prompt.value.trim()) {
+      renderSuggest();
+      suggest.style.display = 'block';
+      // over the box, but inside the bar on a narrow screen
+      const room = (suggest.parentElement as HTMLElement).clientWidth - suggest.offsetWidth - 6;
+      suggest.style.left = `${Math.max(6, Math.min(prompt.offsetLeft, room))}px`;
+    } else suggest.style.display = 'none';
+  };
+  const maybeHide = () => { clearTimeout(hideTimer); hideTimer = window.setTimeout(() => { if (!overSuggest && !overPrompt && document.activeElement !== prompt) showSuggest(false); }, 250); };
+  prompt.addEventListener('mouseenter', () => { overPrompt = true; showSuggest(true); });
+  prompt.addEventListener('mouseleave', () => { overPrompt = false; maybeHide(); });
+  prompt.addEventListener('focus', () => showSuggest(true));
+  prompt.addEventListener('blur', () => { if (!overSuggest) showSuggest(false); });
+  prompt.addEventListener('input', () => showSuggest(!prompt.value.trim()));
+  prompt.addEventListener('keydown', (e) => { if (e.key === 'Escape') showSuggest(false); });
+  suggest.addEventListener('mouseenter', () => { overSuggest = true; clearTimeout(hideTimer); });
+  suggest.addEventListener('mouseleave', () => { overSuggest = false; maybeHide(); });
 
   // ── toolbar ──
   function markMode() {

@@ -20,6 +20,8 @@ const browser = await chromium.launch({ executablePath: chromiumPath('/opt/pw-br
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
 const page = await ctx.newPage();
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
+const missing = []; // requests the server answered 404: the wall must not ask for files a preset doesn't have
+page.on('response', (r) => { if (r.status() === 404) missing.push(r.url()); });
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('[console]', m.text().slice(0, 300)); });
 const sh = (cmd) => page.evaluate(async (cmd) => {
   let out = '';
@@ -83,6 +85,7 @@ try {
     badge: document.querySelector('.sd-gamestudio .gs-badge').textContent,
     heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
   }));
+  check(!missing.some((u) => u.includes('/games/')), 'the wall asks only for files the presets have (no 404s)', missing.slice(0, 3).join(' '));
   check(wall.tiles >= 20, `the wall shows ${wall.tiles} live presets`, wall.badge);
   console.log(`wall JS heap ${wall.heapMB} MB`);
   await shot(page, 'wall');
@@ -91,6 +94,17 @@ try {
   const box = await page.locator('.sd-gamestudio .gs-canvas').boundingBox();
   await page.mouse.move(box.x + 30, box.y + 30); await page.mouse.click(box.x + 30, box.y + 30);
   await page.mouse.move(box.x + box.width * 0.4, box.y + 30); await page.mouse.click(box.x + box.width * 0.4, box.y + 30);
+  // hovering the empty box shows ten example prompts above it; picking one fills the box
+  await page.locator('.sd-gamestudio .gs-prompt').hover();
+  const sug = await page.evaluate(() => {
+    const m = document.querySelector('.sd-gamestudio .gs-suggest'), box = document.querySelector('.sd-gamestudio .gs-prompt');
+    const items = [...m.querySelectorAll('.gs-suggest-item')];
+    return { shown: getComputedStyle(m).display !== 'none', n: items.length, last: items.at(-1)?.textContent ?? '', above: m.getBoundingClientRect().bottom <= box.getBoundingClientRect().top + 1 };
+  });
+  check(sug.shown && sug.n === 10 && sug.above && /^mole daddy/.test(sug.last), 'hovering the empty prompt shows 10 examples above it, the mole game nearest', JSON.stringify(sug));
+  await page.locator('.sd-gamestudio .gs-suggest-item').first().click();
+  const picked = await page.evaluate(() => ({ v: document.querySelector('.sd-gamestudio .gs-prompt').value, open: getComputedStyle(document.querySelector('.sd-gamestudio .gs-suggest')).display !== 'none' }));
+  check(picked.v.length > 10 && !picked.open, 'picking an example fills the box and closes the menu', JSON.stringify(picked));
   await page.locator('.sd-gamestudio .gs-prompt').fill('an underground miner who digs for gems');
   await page.locator('.sd-gamestudio [data-act=go]').click();
   await page.waitForFunction(() => document.querySelector('.sd-gamestudio')?.dataset.startMs || /could not start/.test(document.querySelector('.sd-gamestudio .gs-badge')?.textContent ?? ''), null, { timeout: 30_000 })

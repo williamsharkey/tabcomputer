@@ -1,14 +1,14 @@
 {
   "palette": [
-    "#3d3a33",
-    "#55623d",
-    "#e9e3d0",
-    "#3f8fd9",
-    "#a3c43a",
-    "#6b665c",
-    "#f6c445",
-    "#2a2f3d"
+    "#7fcc5a",
+    "#3f9a4a",
+    "#fbf8ef",
+    "#1e6fe8",
+    "#ff3428",
+    "#2a2e38",
+    "#ffd21f",
+    "#a9dcff"
   ],
-  "mood": "dusk, dead grass, glowing gems",
+  "mood": "clean bright daylight, fresh green meadow, blue hero, red zombies, grey stone, glowing gold gems",
   "shapes": "capsules and boxes, no fine detail"
 }

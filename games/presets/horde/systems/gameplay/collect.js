@@ -2,10 +2,10 @@
 export default function collect(g) {
   const p = g.player;
   if (!p) return;
-  for (const gem of g.touching(p, 'pickup')) {
+  for (const gem of g.touching(p, 'gem')) {
     g.remove(gem);
     g.state.score += 1;
-    g.state.hp = Math.min(10, g.state.hp + 0.25);
+    g.state.hp = Math.min(g.tune.maxHp, g.state.hp + g.tune.gemHeal);
     g.emit('gem');
     g.sfx('gem');
   }

@@ -3,7 +3,7 @@
   "title": "Blocks",
   "goal": "Dig out the gold ore. Q digs the block in front of you (stone goes in your pack), E places a stone block in front.",
   "tags": ["voxel", "dig", "build", "grid"],
-  "camera": { "rig": "follow", "target": "player", "height": 11, "distance": 8 },
+  "camera": { "rig": "follow", "target": "player", "height": 8, "distance": 6 },
   "inputs": { "move": "wasd|arrows", "place": "e", "dig": "q" },
   "tunables": { "speed": 4.5, "reach": 0.9, "maxStack": 3, "field": 9, "orePoints": 1, "startStone": 5 },
   "state": { "score": 0, "stone": 5, "ore": 0 },

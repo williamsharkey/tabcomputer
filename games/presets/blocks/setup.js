@@ -1,7 +1,7 @@
 // Level: a field with rocky patches of stone; some cells hold ore. The layout comes from a fixed formula, so it is the same every time.
 export default function setup(g) {
   const f = g.tune.field;
-  g.spawn('grass', { key: 'grass' });
+  g.spawn('turf', { key: 'grass' });
   g.spawn('player', { key: 'player', pos: [0, 0, 0] });
   for (let x = -f; x <= f; x++) {
     for (let z = -f; z <= f; z++) {

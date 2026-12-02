@@ -13,7 +13,7 @@ export default function shoot(g, dt) {
     }
   }
   g.each('projectile', (b) => {
-    if (b.age > 1.5) return g.remove(b);
+    if (b.age > g.tune.boltLife) return g.remove(b);
     const hit = g.touching(b, 'enemy')[0];
     if (!hit) return;
     g.remove(b);

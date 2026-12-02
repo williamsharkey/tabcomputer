@@ -143,3 +143,31 @@ with the nearest thing it can do, never offered.
 
 The presets judged alone average 2.95 (20 games); small players, muddy palettes and far cameras
 are what is left.
+
+## Starter games as games and as ingredients (2026-12-02)
+
+`games/tools/ingredients.mjs` combines every ordered pair of the 20 presets (380, as Go does) and
+plays each for 20 s: does it run clean, and do the added game's own rules still do something (one
+of its events happens, with the default bot or one that goes for its things)? The presets were
+reworked for that (find their own things by prefab name, keep rules in gameplay systems, add to the
+shared score): 238 → 330 of 380 pairs where the added rules act, 380/380 clean. Left: timers in an
+added game end the whole combination; kart, hop and crates rely on their own level layout.
+
+Looks: a pass with the studio's own pipeline (judge issues → the Haiku art agent → keep only if
+prefab radius, tags, data, systems and setup are untouched, `game test` is clean and the judge
+scores ≥ 0.5 higher; ~$0.60 for 20 presets): blocks, crates, flock, horde, kart, mower 3–3.5 → 4,
+tilt 3 → 3.5. By hand: the end card no longer wraps after half the screen width (sumo 2.5 → 3),
+no player ring on a paddle (bricks 3 → 4), first person: the eye a little behind the body's middle,
+the lantern behind the eye (a near wall was washed out to one flat color), crawl's sky dark; look
+turns a first-person player back after its key test. Kart and tilt cap speed: the cap follows
+`p.data.boost`, so an agent's boost is not clipped (kart-phone: boost 43.9 → 64.6 m in 4 s).
+The 20 presets judged alone: 2.95 → 3.20 (one vote each; 7 at 4, crawl the only one under 3).
+
+| Set | Pass | Cost | Time | Looks (avg) |
+|---|---|---|---|---|
+| first (10 sessions) | 10/13 (+kart-phone after the boost cap) | $0.30 | 16 min | 3.0 |
+| quality (8 sessions) | 13/14 | $0.14 | 7 min | 3.1 |
+
+Still failing: key-maze's look (a first-person maze, judged on stills: walls fill the view),
+candy-towers' theme (Haiku's lollipops are cylinders), long-session's sixth turn (two boosts after
+"add a turbo on shift" to a game with a space boost; it toned down the other one).

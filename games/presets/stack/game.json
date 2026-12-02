@@ -5,14 +5,14 @@
   "tags": ["timing", "stacker", "one-button", "iso"],
   "camera": { "rig": "iso", "target": "player", "height": 9, "distance": 9 },
   "inputs": { "drop": "space" },
-  "tunables": { "size": 4, "layer": 0.5, "reach": 5, "slideSpeed": 4, "speedGain": 0.15, "perfect": 0.15, "perfectBonus": 2 },
+  "tunables": { "size": 4, "layer": 0.5, "reach": 5, "slideSpeed": 4, "speedGain": 0.15, "perfect": 0.15, "perfectBonus": 2, "chipLife": 1.5, "fall": 20 },
   "state": { "score": 0, "level": 1, "top": { "x": 0, "z": 0, "w": 4, "d": 4 } },
   "sky": 7,
   "bot": "auto",
   "systems": [
     "systems/move/slide.js",
     "systems/gameplay/drop.js",
-    "systems/gameplay/chips.js",
+    "systems/gameplay/crane.js",
     "systems/ui/hud.js"
   ]
 }

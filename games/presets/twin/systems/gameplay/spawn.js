@@ -8,4 +8,5 @@ export default function spawn(g, dt) {
   const a = g.tune.arena, side = g.pick([0, 1, 2, 3]), s = g.random(-a, a);
   const pos = [[s, 0, -a], [s, 0, a], [-a, 0, s], [a, 0, s]][side];
   g.spawn('drone', { pos });
+  g.emit('drone');
 }

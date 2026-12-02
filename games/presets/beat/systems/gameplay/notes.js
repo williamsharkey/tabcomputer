@@ -7,9 +7,11 @@ export default function notes(g) {
   const beat = Math.floor(g.t / spb);
   if (beat === g.state.beat) return;
   g.state.beat = beat;
-  const lane = PATTERN.split(' ')[beat % 16];
+  const steps = PATTERN.split(' ');
+  const lane = steps[beat % steps.length];
   if (lane === '.') return;
   const late = g.t - beat * spb;
   const travel = t.leadBeats * spb - late;
   g.spawn('note', { pos: [(Number(lane) - 1) * t.laneWidth, 0, -travel * t.noteSpeed], vel: [0, 0, t.noteSpeed], data: { lane: Number(lane) } });
+  g.emit('note');
 }

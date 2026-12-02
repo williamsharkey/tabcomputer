@@ -1,4 +1,4 @@
-// Level: one letter per cell. # wall, c crate, o pad, P player. Each mover remembers its home for R.
+// Level: one letter per cell. # shelf, c crate, o spot, P player. Each mover remembers its home for R.
 const MAP = [
   '##########',
   '#..o.....#',
@@ -8,7 +8,7 @@ const MAP = [
   '#..P..c.o#',
   '##########',
 ];
-const PREFAB = { '#': 'wall', c: 'crate', o: 'pad', P: 'player' };
+const PREFAB = { '#': 'shelf', c: 'crate', o: 'spot', P: 'player' };
 
 export default function setup(g) {
   g.spawn('floor', { key: 'floor', pos: [4.5, 0, 3] });

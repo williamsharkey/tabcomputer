@@ -180,3 +180,7 @@ Emit an event for every outcome (`g.emit('saved')`, `g.emit('lost')`) so a test 
 - A system must not throw: check `g.player` and `g.over` first.
 - In a combined game (game.json `combined`) the player is the base game's: a rule from another
   game that reads its own player's data (`p.data.axis`) must check it is there.
+- So a rule still works when the game is combined: it finds its own things by prefab name
+  (`g.touching(p, 'coin')`, `g.first('cup')`), not by a shared tag other games' things carry too;
+  it lives in a gameplay system, not the move system (a combined game keeps only one); it adds to
+  `g.state.score`, never sets it.

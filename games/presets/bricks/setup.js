@@ -2,8 +2,8 @@
 export default function setup(g) {
   const { width, top, bottom, rows, cols } = g.tune;
   g.spawn('board', { key: 'board', pos: [0, 0, (top + bottom) / 2] });
-  g.spawn('wall', { key: 'wall-left', pos: [-width - 0.25, 0, (top + bottom) / 2] });
-  g.spawn('wall', { key: 'wall-right', pos: [width + 0.25, 0, (top + bottom) / 2] });
+  g.spawn('side', { key: 'wall-left', pos: [-width - 0.25, 0, (top + bottom) / 2] });
+  g.spawn('side', { key: 'wall-right', pos: [width + 0.25, 0, (top + bottom) / 2] });
   g.spawn('roof', { key: 'roof', pos: [0, 0, top - 0.25] });
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {

@@ -8,7 +8,7 @@ export default {
     { shape: 'sphere', size: [1.4], color: 4, at: [0, 0.7, 0] },
     { shape: 'box', size: [0.6, 0.2, 0.3], color: 5, at: [0, 1, 0.6] },
   ] },
-  platform: { tags: ['ground'], parts: [
+  mat: { tags: ['ground'], parts: [
     { shape: 'cylinder', size: [20, 1], color: 0, at: [0, -0.5, 0] },
     { shape: 'ring', size: [19.6], color: 6, at: [0, 0.01, 0], rot: [-1.57, 0, 0] },
   ] },

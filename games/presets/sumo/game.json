@@ -5,7 +5,7 @@
   "tags": ["brawler", "knockback", "arena", "physics"],
   "camera": { "rig": "follow", "target": "player", "height": 16, "distance": 11 },
   "inputs": { "move": "wasd|arrows", "dash": "space" },
-  "tunables": { "accel": 18, "friction": 2, "dashSpeed": 14, "dashEvery": 1, "knockback": 1, "aiAccel": 13, "aiDashRange": 3.5, "aiEdge": 2.5, "radius": 10, "rivals": 4, "fallSpeed": 20 },
+  "tunables": { "accel": 18, "friction": 2, "dashSpeed": 14, "dashEvery": 1, "knockback": 1, "aiAccel": 13, "aiDashRange": 3.5, "aiEdge": 2.5, "aiDashEvery": 1.5, "radius": 10, "rivals": 4, "fallSpeed": 20 },
   "state": { "score": 0, "left": 4 },
   "sky": 7,
   "bot": "seek:enemy",

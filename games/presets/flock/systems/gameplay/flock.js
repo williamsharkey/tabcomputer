@@ -14,7 +14,11 @@ export default function flock(g, dt) {
       middle.scale(1 / near.length).sub(s.pos);
     }
     const steer = push.scale(2).add(heading, 0.5).add(middle, 0.3).scale(t.flockForce);
-    if (dog && !s.data.penned && dog.pos.dist2d(s.pos) < t.fear) steer.add(s.pos.clone().sub(dog.pos).norm(), t.fearForce * (1 - dog.pos.dist2d(s.pos) / t.fear));
+    // the player (the dog, or whoever plays) scares loose sheep nearby: they run, and a newly scared one is spooked
+    const scared = dog && !s.data.penned && dog.pos.dist2d(s.pos) < t.fear;
+    if (scared) steer.add(s.pos.clone().sub(dog.pos).norm(), t.fearForce * (1 - dog.pos.dist2d(s.pos) / t.fear));
+    if (scared && !s.data.spooked) g.emit('spooked', s);
+    s.data.spooked = !!scared;
     steer.y = 0;
     s.vel.add(steer, dt).scale(Math.max(0, 1 - t.drag * dt));
     const speed = s.vel.len();

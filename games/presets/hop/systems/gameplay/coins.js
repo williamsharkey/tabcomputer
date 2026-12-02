@@ -2,7 +2,7 @@
 export default function coins(g) {
   const p = g.player;
   if (!p || g.over) return;
-  for (const c of g.touching(p, 'pickup')) {
+  for (const c of g.touching(p, 'coin')) {
     g.remove(c);
     g.state.coins += 1;
     g.state.score += g.tune.coinPoints;

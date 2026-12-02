@@ -9,6 +9,7 @@ export default function bounce(g) {
   if (b.vel.z > 0 && Math.abs(off) <= 1.1 && Math.abs(b.pos.z - (p.pos.z - 0.3)) < 0.35) {
     const speed = b.vel.len();
     b.vel.set(off * 0.8 + g.random(-0.25, 0.25), 0, -1).norm().scale(speed);
+    g.emit('paddle');
     g.sfx('paddle');
   }
 }

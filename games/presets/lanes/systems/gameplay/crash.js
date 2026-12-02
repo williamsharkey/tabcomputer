@@ -2,7 +2,7 @@
 export default function crash(g) {
   const p = g.player;
   if (!p || g.over || p.pos.y > g.tune.barrierHeight) return;
-  for (const b of g.touching(p, 'hazard')) {
+  for (const b of g.touching(p, 'barrier')) {
     g.remove(b);
     g.state.lives -= 1;
     g.emit('crash');

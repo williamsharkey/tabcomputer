@@ -1,4 +1,4 @@
-// Grid steps: hold a direction to walk one cell at a time. Walk into a crate to push it, if the cell beyond is free.
+// Grid steps: hold a direction to walk one cell at a time; shelves and anything solid stop you. (Pushing crates is gameplay/push.js.)
 export default function step(g, dt) {
   const p = g.player;
   if (!p || g.over) return;
@@ -9,16 +9,8 @@ export default function step(g, dt) {
   p.data.wait = g.tune.stepTime;
   const [dx, dz] = Math.abs(ax.x) >= Math.abs(ax.y) ? [Math.sign(ax.x), 0] : [0, -Math.sign(ax.y)];
   p.rot.y = Math.atan2(dx, dz);
-  const at = (tag, x, z) => g.all(tag).find((e) => e.pos.x === x && e.pos.z === z);
   const x = p.pos.x + dx, z = p.pos.z + dz;
-  if (at('solid', x, z)) return;
-  const crate = at('crate', x, z);
-  if (crate) {
-    if (at('solid', x + dx, z + dz) || at('crate', x + dx, z + dz)) return;
-    crate.pos.set(x + dx, 0, z + dz);
-    g.state.pushes += 1;
-    g.sfx('push');
-  }
+  if ([...g.all('shelf'), ...g.all('solid')].some((e) => e.pos.x === x && e.pos.z === z)) return;
   p.pos.set(x, 0, z);
   g.state.moves += 1;
   g.sfx('step');

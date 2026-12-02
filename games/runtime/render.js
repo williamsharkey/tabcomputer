@@ -163,7 +163,8 @@ export class View {
       case 'iso': want.set(tp.x + (r.distance ?? 12), tp.y + (r.height ?? 12), tp.z + (r.distance ?? 12)); break;
       case 'orbit': { const a = t * (r.speed ?? 0.2); want.set(tp.x + Math.sin(a) * (r.distance ?? 12), tp.y + (r.height ?? 8), tp.z + Math.cos(a) * (r.distance ?? 12)); break; }
       case 'chase': { const yaw = target?.rot.y ?? 0; want.set(tp.x - Math.sin(yaw) * (r.distance ?? 6), tp.y + (r.height ?? 3), tp.z - Math.cos(yaw) * (r.distance ?? 6)); look.set(tp.x + Math.sin(yaw) * 4, tp.y + 1, tp.z + Math.cos(yaw) * 4); break; }
-      case 'fps': { const yaw = target?.rot.y ?? 0; want.set(tp.x, tp.y + (r.height ?? 1.6), tp.z); look.set(tp.x + Math.sin(yaw), tp.y + (r.height ?? 1.6), tp.z + Math.cos(yaw)); break; }
+      // the eye a little behind the body's middle (inside its radius), so a wall you walk up to still shows its edges
+      case 'fps': { const yaw = target?.rot.y ?? 0, sx = Math.sin(yaw), cz = Math.cos(yaw), back = Math.min(0.3, (target?.radius ?? 0.4) * 0.75), h = tp.y + (r.height ?? 1.6); want.set(tp.x - sx * back, h, tp.z - cz * back); look.set(tp.x + sx, h, tp.z + cz); break; }
       case 'follow': default: want.set(tp.x, tp.y + (r.height ?? 12), tp.z + (r.distance ?? 10) * (this.tall ?? 1)); break;
     }
     const k = r.rig === 'fps' || r.rig === 'fixed' ? 1 : 1 - Math.exp(-dt * (r.stiffness ?? 6));
@@ -176,7 +177,8 @@ export class View {
     const shake = this.fx?.offset();
     if (shake) { this.camera.position.x += shake[0]; this.camera.position.y += shake[1]; this.camera.position.z += shake[2]; }
     this.lamp.intensity = r.rig === 'fps' ? (r.lamp ?? 6) : 0;
-    if (r.rig === 'fps') this.lamp.position.copy(this.camPos);
+    // the lantern is held a step behind the eye: a wall right in front is lit, not washed out to one flat color
+    if (r.rig === 'fps') this.lamp.position.set(this.camPos.x - (this.camLook.x - this.camPos.x) * 0.8, this.camPos.y + 0.3, this.camPos.z - (this.camLook.z - this.camPos.z) * 0.8);
     this.camera.lookAt(this.camLook);
   }
 

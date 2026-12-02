@@ -352,6 +352,12 @@ export function bootDesktop(deps: DesktopDeps): Desktop {
     glyph: 'M6 9h12a3 3 0 0 1 3 3v3a3 3 0 0 1-5.4 1.8L14 15h-4l-1.6 1.8A3 3 0 0 1 3 15v-3a3 3 0 0 1 3-3zM8 11v3M6.5 12.5h3M15.5 12h.01M17.5 13.5h.01',
     launch: lazy(() => import('./apps/gamestudio')),
   });
+  // Game Feed (docs/GAMEFEED.md): tap to make games; gamefeed.tabcomputer.com opens it full screen
+  apps.push({
+    id: 'gamefeed', name: 'Game Feed', icon: ICONS.notebook, order: 7.5,
+    glyph: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13.5c1.2-1.6 3.5-.6 3.5 1.2 0 1.6-2 3-3.5 4.3-1.5-1.3-3.5-2.7-3.5-4.3 0-1.8 2.3-2.8 3.5-1.2z',
+    launch: lazy(() => import('./apps/gamefeed')),
+  });
   for (const a of apps) wm.registerApp(a);
 
   // Terminal programs as apps

@@ -6,6 +6,7 @@ import { World, Vec3, seededRandom } from './world.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Hud } from './hud.js';
+import { Fx } from './fx.js';
 import { Signals } from './signals.js';
 
 const STEP = 1 / 60;
@@ -40,6 +41,9 @@ export class Game {
     this.audio.setSfx(modules.sfx ?? {});
     if (modules.music) this.audio.setMusic(modules.music);
     this.hud = new Hud(opts.document ?? null, opts.hudParent ?? null);
+    /** game feel the runtime draws: g.fx.burst, g.fx.shake, g.fx.flash (fx.js) */
+    this.fx = new Fx();
+    if (this.view) this.view.fx = this.fx;
     this.signals = new Signals({ send: opts.send ?? (() => {}), now: () => this.t, intervals: opts.intervals });
     this.tune = { ...(manifest.tunables ?? {}) };
     this.state = JSON.parse(JSON.stringify(manifest.state ?? {}));
@@ -118,10 +122,10 @@ export class Game {
     }
     this.persist();
     this.emit('over', reason);
-    this.hud.message(`${String(reason).toUpperCase()}\n${line}press R to play again`, 9999, this.t);
+    this.hud.message(`${String(reason).toUpperCase()}\n${line}${this.touch ? '' : 'press R to play again'}`, 9999, this.t);
   }
   /** Start over: the level from setup, the state from game.json (R after the game ends). */
-  restart() { this.hud.messages = []; this.t = 0; return this.refresh({ keep: [], state: false }); }
+  restart() { this.hud.messages = []; this.fx.clear(); this.t = 0; return this.refresh({ keep: [], state: false }); }
 
   // ── the loop ──
   /** Advance real time `dt` (seconds) in fixed steps. */
@@ -155,6 +159,7 @@ export class Game {
         e.pos.set(0, 0, 0); e.vel.set(0, 0, 0);
       }
     }
+    this.fx.step(STEP);
     const p1 = this.player?.pos;
     if (this.frame % 30 === 0) this.persist();
     if (p0 && p1) this.travel += p1.dist2d(p0);
@@ -174,8 +179,9 @@ export class Game {
   }
 
   render() {
-    this.hud.draw(this.t);
+    this.hud.draw(this.t, this.fx);
     if (!this.view) return;
+    this.view.drawFx(this.fx, this.palette);
     for (const e of this.world.entities.values()) this.view.sync(e);
     const rig = this.view.rig;
     this.view.updateCamera(rig.target ? this.world.first(rig.target) : null, STEP, this.t);
@@ -298,7 +304,7 @@ export class Game {
     return {
       id: this.manifest.id, t: Math.round(this.t * 100) / 100, frames: this.frame,
       state: JSON.parse(JSON.stringify(this.state)), saved: JSON.parse(JSON.stringify(this.saved)), over: this.over, entities: byPrefab,
-      events: { ...this.events }, sfx: { ...this.audio.plays }, travel: Math.round(this.travel * 10) / 10,
+      events: { ...this.events }, sfx: { ...this.audio.plays }, fx: { ...this.fx.counts }, travel: Math.round(this.travel * 10) / 10,
       player: this.player ? this.player.pos.toArray().map((n) => Math.round(n * 100) / 100) : null,
       errors: [...this.signals.groups.values()].filter((g) => g.kind === 'error').map((g) => ({ count: g.count, message: g.example, where: g.frames[0] ?? g.source })),
       quarantined: this.systems.filter((s) => s.quarantined).map((s) => s.path),

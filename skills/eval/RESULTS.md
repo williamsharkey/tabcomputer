@@ -119,3 +119,27 @@ now starts agents with `--model haiku` (texts.js `MODEL`), refreshes a game's sk
 an agent (games kept the skills of the day they were made, which named a script not in the tab),
 and puts the reply rule in the system prompt: every model answered with a bulleted list when only
 the skills asked for 1–3 sentences.
+
+## Quality scenarios (2026-12-02): eight sessions, 14 turns, with a vision judge
+
+`run-scenarios.mjs --set quality` (skills/eval/scenarios-quality.mjs). Each turn's last screenshots
+go to the vision judge (games/tools/judge.mjs: Haiku sees the pictures and a rubric, scores 1-5 for
+finding the player, contrast, HUD and theme; two votes averaged, a turn needs 2.5). The judge agreed
+with hand labels on 14 of 15 earlier shots; one verdict moves by about ±1 between runs.
+
+| Round | Pass | Cost | Time | Looks (avg) |
+|---|---|---|---|---|
+| 1: as shipped in Build 1055, plus g.fx and game undo | 9/14 | $0.15 | 9 min | 2.8 |
+| 2: runtime look fixes (below), fairer regrowth check | 12/14 | $0.15 | 7 min | 3.1 |
+| 3: two skill rules, the two failing scenarios only | 2/2 (cant-do's look exempt) | $0.02 | 1 min | |
+
+Round 1 → 2, all in the runtime and presets, so every game gets them: the HUD and messages on a
+dark card (white text on pale skies), the keys card in a corner (it covered the scene), a ring under
+the player (the judge's most common complaint: "the player is small and hard to spot"), a steeper
+follow camera on a tall phone view (less empty sky), no "press R" on touch screens, bigger g.fx
+sparks, brighter palettes for crawl, horde, mower and towers. Round 2 → 3, skills: every new rule
+emits an event; what the studio can't do (online play, servers, uploads) is said in one sentence
+with the nearest thing it can do, never offered.
+
+The presets judged alone average 2.95 (20 games); small players, muddy palettes and far cameras
+are what is left.

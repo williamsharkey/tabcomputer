@@ -5,17 +5,19 @@
 // After each turn: the turn's check, `game test`, and on `look` turns and the last turn the
 // browser checks (games/tools/look.mjs) with screenshots. One run at a time (8 GB rule).
 //
-//   node skills/eval/run-scenarios.mjs [--model claude-haiku-5-5] [--only a,b] [--tag NAME] [--max-turns 60] [--no-look]
+//   node skills/eval/run-scenarios.mjs [--set first|quality] [--min-look 2.5] [--model claude-haiku-5-5] [--only a,b] [--tag NAME] [--max-turns 60] [--no-look]
 // Results: skills/eval/results/scenarios-<tag>.jsonl; shots and folders in ~/dev/tc-tools/gs-scen/<tag>/.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, cpSync, writeFileSync, readFileSync, appendFileSync, rmSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { SCENARIOS } from './scenarios.mjs';
+import { SCENARIOS as FIRST } from './scenarios.mjs';
+import { SCENARIOS as QUALITY } from './scenarios-quality.mjs';
 import { openGame, playGame } from '../../games/tools/node.mjs';
 import { loadPreset, writeGame } from '../../games/tools/folders.mjs';
-import { combine, botFor } from '../../games/runtime/index.js';
+import { combine, botFor, defaultBot } from '../../games/runtime/index.js';
 import { look } from '../../games/tools/look.mjs';
+import { judge } from '../../games/tools/judge.mjs';
 
 const ROOT = decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/\/$/, '');
 const GAMES = join(ROOT, 'games');
@@ -26,6 +28,10 @@ const only = opt('only', '') ? opt('only').split(',') : null;
 const tag = opt('tag', new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-'));
 const maxTurns = opt('max-turns', '60');
 const noLook = args.includes('--no-look');
+const SCENARIOS = opt('set', 'first') === 'quality' ? QUALITY : FIRST;
+// the vision judge's overall score (1-5) a turn's screenshots need
+const MIN_LOOK = Number(opt('min-look', '2.5'));
+const git = (dir, line) => spawnSync('sh', ['-c', line], { cwd: dir, encoding: 'utf8' });
 const work = join(homedir(), 'dev/tc-tools/gs-scen', tag);
 const resultsFile = join(ROOT, 'skills/eval/results', `scenarios-${tag}.jsonl`);
 mkdirSync(join(ROOT, 'skills/eval/results'), { recursive: true });
@@ -37,6 +43,8 @@ const h = {
   module: async (dir, rel) => (await import(`${new URL(`file://${join(dir, rel)}`).href}?e=${Date.now()}${Math.random()}`)).default,
   prefabs: async (dir) => (await import(`${new URL(`file://${join(dir, 'prefabs.js')}`).href}?e=${Date.now()}${Math.random()}`)).default,
   bot: (name, o) => botFor(name, o),
+  openSeed: (dir, seed) => openGame(dir, { render: false, seed }),
+  defaultBot: (game) => defaultBot(game),
 };
 
 // what the studio writes and says (games/tools/texts.js)
@@ -85,6 +93,8 @@ const rows = [];
 for (const sc of SCENARIOS.filter((s) => !only || only.includes(s.id))) {
   const dir = join(work, sc.id);
   await makeFolder(sc, dir);
+  // history as the studio keeps it: a commit at the start and one per agent turn (its Stop hook), so `game undo` works
+  git(dir, 'git init -q && git add -A && git commit -qm "game: start"');
   const first = snapshot(dir, `${dir}.start`);
   let session = null, sessionCost = 0;
   for (const [i, turn] of sc.turns.entries()) {
@@ -95,26 +105,32 @@ for (const sc of SCENARIOS.filter((s) => !only || only.includes(s.id))) {
     session = run.session;
     // a resumed session reports its running total: this turn's cost is the difference
     run.cost -= sessionCost; sessionCost += run.cost;
+    git(dir, 'git add -A && (git diff --cached --quiet || git commit -qm "an agent turn")');
     let verdict;
-    try { verdict = await turn.check(dir, h, { prev, first }); } catch (e) { verdict = { pass: false, detail: `check failed: ${String(e?.message ?? e).slice(0, 240)}` }; }
+    try { verdict = await turn.check(dir, h, { prev, first, run, history: rows.filter((r) => r.scenario === sc.id) }); } catch (e) { verdict = { pass: false, detail: `check failed: ${String(e?.message ?? e).slice(0, 240)}` }; }
     let test;
     try { const s = await h.play(dir, { seconds: 30 }); test = { ok: !s.problems.length && !s.errors.length, problems: s.problems.slice(0, 3), errors: s.errors.slice(0, 3).map((e) => e.message) }; } catch (e) { test = { ok: false, problems: [String(e.message).slice(0, 200)], errors: [] }; }
-    let browser = null;
+    let browser = null, look_ = null;
     if (!noLook && (turn.look || i === sc.turns.length - 1)) {
       const shots = join(work, 'shots', `${sc.id}-${i + 1}`);
       mkdirSync(shots, { recursive: true });
       try { browser = await look(dir, { shots }); } catch (e) { browser = { ok: false, checks: [{ ok: false, name: 'look ran', detail: String(e.message).slice(0, 200) }] }; }
+      let goal = ''; try { goal = JSON.parse(readFileSync(join(dir, 'game.json'), 'utf8')).goal ?? ''; } catch { /* a broken game.json: the test says so */ }
+      const pics = ['desktop-start', 'desktop-play', 'phone'].map((f) => ({ label: f, path: join(shots, `${f}.png`) })).filter((p) => { try { return statSync(p.path).size > 0; } catch { return false; } });
+      if (pics.length && turn.judge !== false) look_ = judge(pics, { votes: 2, goal, request: sc.turns.slice(0, i + 1).map((t) => t.say).join(' / then: ') });
     }
     const row = {
-      tag, model, scenario: sc.id, turn: i + 1, pass: verdict.pass && test.ok && (browser?.ok ?? true), check: verdict, test, browser: browser && { ok: browser.ok, failed: browser.checks.filter((c) => !c.ok) },
+      tag, model, scenario: sc.id, turn: i + 1, pass: verdict.pass && test.ok && (browser?.ok ?? true) && (!look_ || look_.error || look_.overall >= MIN_LOOK), judge: look_, check: verdict, test, browser: browser && { ok: browser.ok, failed: browser.checks.filter((c) => !c.ok) },
       cost: run.cost, seconds: Math.round(run.ms / 1000), turns: run.turns, tokens: run.tokens, files: files(dir), error: run.error, reply: run.reply,
     };
     rows.push(row);
     appendFileSync(resultsFile, JSON.stringify(row) + '\n');
-    const fails = [!verdict.pass && 'check', !test.ok && 'test', browser && !browser.ok && `look(${browser.checks.filter((c) => !c.ok).map((c) => c.name).join('; ')})`].filter(Boolean);
-    console.log(`${row.pass ? 'PASS' : 'FAIL'} ${sc.id}#${i + 1} $${run.cost.toFixed(3)} ${row.seconds}s ${run.turns ?? '?'}t ctx ${Math.round((run.tokens.in + run.tokens.cacheWrite + run.tokens.cacheRead) / 1000)}k out ${Math.round(run.tokens.out / 1000)}k | ${verdict.detail}${fails.length ? ` | failed: ${fails.join(', ')}` : ''}${run.error ? ` | claude: ${run.error}` : ''}`);
+    const fails = [!verdict.pass && 'check', !test.ok && 'test', browser && !browser.ok && `look(${browser.checks.filter((c) => !c.ok).map((c) => c.name).join('; ')})`, look_ && !look_.error && look_.overall < MIN_LOOK && `judge ${look_.overall}: ${look_.issues.join('; ')}`].filter(Boolean);
+    console.log(`${row.pass ? 'PASS' : 'FAIL'} ${sc.id}#${i + 1} $${run.cost.toFixed(3)} ${row.seconds}s ${run.turns ?? '?'}t ctx ${Math.round((run.tokens.in + run.tokens.cacheWrite + run.tokens.cacheRead) / 1000)}k out ${Math.round(run.tokens.out / 1000)}k | ${verdict.detail}${look_ && !look_.error ? ` | looks ${look_.overall} (see ${look_.see} contrast ${look_.contrast} hud ${look_.hud} theme ${look_.theme})` : ''}${fails.length ? ` | failed: ${fails.join(', ')}` : ''}${run.error ? ` | claude: ${run.error}` : ''}`);
   }
 }
 const n = rows.length, pass = rows.filter((r) => r.pass).length;
+const judged = rows.filter((r) => r.judge && !r.judge.error);
 const cost = rows.reduce((a, r) => a + r.cost, 0), secs = rows.reduce((a, r) => a + r.seconds, 0);
+if (judged.length) console.log(`looks (vision judge, 1-5): ${(judged.reduce((a, r) => a + r.judge.overall, 0) / judged.length).toFixed(1)} average over ${judged.length} turns, ${judged.filter((r) => r.judge.overall < MIN_LOOK).length} under ${MIN_LOOK}; judging $${judged.reduce((a, r) => a + (r.judge.cost ?? 0), 0).toFixed(3)}`);
 console.log(`\n${model}: ${pass}/${n} turns pass, $${cost.toFixed(2)}, ${Math.round(secs / 60)} min, ${(cost / Math.max(1, n) * 100).toFixed(1)}¢ and ${Math.round(secs / Math.max(1, n))} s per turn`);

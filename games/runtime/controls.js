@@ -52,7 +52,8 @@ export class Controls {
   // ── the card ──
   makeHint() {
     const d = this.doc;
-    this.hint = css(d.createElement('div'), 'position:absolute;left:50%;top:44px;transform:translateX(-50%);max-width:min(440px,86%);padding:10px 14px;border-radius:12px;background:rgba(10,12,20,.72);text-shadow:none;transition:opacity .4s;pointer-events:none');
+    // in a corner, not over the scene: bottom left with a keyboard, under the HUD on a touch screen (the stick is bottom left)
+    this.hint = css(d.createElement('div'), 'position:absolute;left:10px;bottom:12px;max-width:min(360px,62%);padding:9px 12px;font-size:13px;border-radius:12px;background:rgba(10,12,20,.72);text-shadow:none;transition:opacity .4s;pointer-events:none');
     this.hint.className = 'tg-hint';
     const goal = this.game.manifest.goal ? `<div style="font-weight:700;margin-bottom:6px">${esc(this.game.manifest.goal)}</div>` : '';
     const rows = this.items.map((i) => `<div><span style="display:inline-block;min-width:118px;padding-right:10px;opacity:.75">${esc(i.keys)}</span>${esc(i.label)}</div>`).join('');
@@ -116,6 +117,9 @@ export class Controls {
   showTouch(on) {
     if (!this.pad || this.touchOn === on) return;
     this.touchOn = on; this.pad.style.display = on ? 'block' : 'none';
+    // the end screen says "press R" only with a keyboard: on a touch screen the Play again button says it
+    this.game.touch = on;
+    if (this.hint) Object.assign(this.hint.style, on ? { top: '44px', bottom: 'auto', maxWidth: 'min(360px,86%)' } : { top: 'auto', bottom: '12px', maxWidth: 'min(360px,62%)' });
     // the card speaks of the sticks and buttons, not keys
     if (on && this.hint) for (const s of this.hint.querySelectorAll('span')) s.style.display = 'none';
   }

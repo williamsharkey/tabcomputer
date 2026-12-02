@@ -1,5 +1,14 @@
 {
-  "palette": ["#7da453", "#3f6b2a", "#efe6cf", "#4a7bd1", "#c7372f", "#8d6e4c", "#f2c230", "#a9dcf5"],
+  "palette": [
+    "#7da453",
+    "#3f6b2a",
+    "#efe6cf",
+    "#4a7bd1",
+    "#c7372f",
+    "#d9c08a",
+    "#f2c230",
+    "#a9dcf5"
+  ],
   "mood": "storybook meadow under siege",
   "shapes": "stout towers with pointy roofs"
 }

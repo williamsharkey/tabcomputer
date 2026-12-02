@@ -21,10 +21,22 @@ if (sub === 'info') {
     process.exit(0);
   } catch (e) { console.log(`game info: could not load ${dir}: ${e.message}`); process.exit(1); }
 }
+if (sub === 'undo') {
+  const dir = rest.find((a) => !a.startsWith('--')) ?? '.';
+  const { pickUndo, UNDO_LOG } = await import(join(here, 'undo.js'));
+  const git = (line) => spawnSync('sh', ['-c', line], { cwd: dir, encoding: 'utf8' });
+  if (git('git rev-parse --git-dir').status !== 0) { console.log('game undo: nothing to undo: this game has no history yet'); process.exit(1); }
+  git('git add -A && (git diff --cached --quiet || git commit -q -m "game: changes")');
+  const hash = pickUndo(git(UNDO_LOG).stdout);
+  if (!hash) { console.log('game undo: nothing to undo: no agent turn to go back from'); process.exit(1); }
+  if (git(`git revert --no-edit ${hash}`).status !== 0) { git('git revert --abort'); console.log(`game undo: could not undo ${hash.slice(0, 7)}: a later change touches the same lines`); process.exit(1); }
+  console.log(`undone: the game is back to before the last change (${hash.slice(0, 7)}); it updates by itself. game undo again goes back further.`);
+  process.exit(0);
+}
 if (sub === 'refresh') { console.log('refreshed'); process.exit(0); }
 if (['state', 'errors', 'signals', 'edits', 'shot', 'pause', 'resume', 'step', 'open', 'commit', 'publish'].includes(sub)) {
   console.log(`game ${sub}: the Game Studio is not open here (an eval run); game test . shows the state.`);
   process.exit(0);
 }
-console.log('usage: game info [DIR] | game test [DIR] [--seconds N] [--bot auto|wander|idle|seek:TAG|flee:TAG|game]');
+console.log('usage: game info [DIR] | game undo [DIR] | game test [DIR] [--seconds N] [--bot auto|wander|idle|seek:TAG|flee:TAG|game]');
 process.exit(sub === 'help' ? 0 : 2);

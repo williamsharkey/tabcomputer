@@ -9,7 +9,7 @@ export default {
     { shape: 'box', size: [0.9, 0.15, 0.15], color: 5, at: [0, 1.1, 0.4] },
   ] },
   bolt: { tags: ['projectile'], radius: 0.25, parts: [{ shape: 'sphere', size: [0.35], color: 6, emissive: 6, at: [0, 0.9, 0] }] },
-  gem: { tags: ['pickup'], radius: 0.4, parts: [{ shape: 'box', size: [0.35, 0.35, 0.35], color: 6, at: [0, 0.3, 0], rot: [0.6, 0.6, 0] }] },
+  gem: { tags: ['pickup'], radius: 0.4, parts: [{ shape: 'box', size: [0.5, 0.5, 0.5], color: 6, emissive: 6, at: [0, 0.4, 0], rot: [0.6, 0.6, 0] }] },
   ground: { tags: ['ground'], parts: [{ shape: 'plane', size: [50, 50], color: 0 }] },
   stone: { tags: ['solid'], radius: 0.9, parts: [{ shape: 'box', size: [1.6, 1, 1.6], color: 5, at: [0, 0.5, 0] }] },
 };

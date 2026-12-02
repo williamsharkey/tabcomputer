@@ -22,3 +22,8 @@ declare module '*games/tools/texts.js' {
 declare module '*games/tools/info.js' {
   export function gameInfo(game: any, read: (rel: string) => Promise<string | null>, files?: string[]): Promise<string>;
 }
+
+declare module '*games/tools/undo.js' {
+  export const UNDO_LOG: string;
+  export function pickUndo(log: string): string | null;
+}

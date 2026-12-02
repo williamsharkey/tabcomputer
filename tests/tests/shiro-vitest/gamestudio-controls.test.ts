@@ -118,3 +118,19 @@ describe('what the player sees at the start (game test)', () => {
     expect(game.firstLook().warnings.join()).toMatch(/right in front of the camera/);
   });
 });
+
+describe('g.fx (game feel the runtime draws)', () => {
+  it('bursts, shakes and flashes are counted, fade on their own, and never change the game', async () => {
+    const { game: a } = await openGame(`${PRESETS}horde`, { render: false });
+    const { game: b } = await openGame(`${PRESETS}horde`, { render: false });
+    a.fx.burst(a.player, { n: 10 }); a.fx.shake(0.4); a.fx.flash('#f00');
+    expect(a.fx.parts.length).toBe(10);
+    expect(a.fx.offset()).not.toBe(null);
+    for (let i = 0; i < 60; i++) { a.step(); b.step(); }
+    expect(a.fx.parts.length).toBe(0);
+    expect(a.fx.offset()).toBe(null);
+    expect(a.stats().fx).toEqual({ burst: 1, shake: 1, flash: 1 });
+    expect(a.stats().state).toEqual(b.stats().state);
+    expect(a.player.pos.toArray()).toEqual(b.player.pos.toArray());
+  });
+});

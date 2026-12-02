@@ -13,7 +13,7 @@ export function report(r) {
   lines.push(`state: ${short(r.state)}`);
   if (r.saved && Object.keys(r.saved).length) lines.push(`saved: ${short(r.saved)}`);
   lines.push(`entities: ${JSON.stringify(r.entities)}`);
-  lines.push(`events: ${JSON.stringify(r.events)}   sounds: ${JSON.stringify(r.sfx)}`);
+  lines.push(`events: ${JSON.stringify(r.events)}   sounds: ${JSON.stringify(r.sfx)}${r.fx && Object.keys(r.fx).length ? `   fx: ${JSON.stringify(r.fx)}` : ''}`);
   lines.push(`player: ${JSON.stringify(r.player)}, moved ${r.travel}   hud: ${JSON.stringify(r.hud)}`);
   if (r.look) {
     lines.push(`view at the start: ${r.look.parts.slice(0, 4).map(([k, s]) => `${k} ${Math.round(s * 100)}%`).join(' · ')}`);

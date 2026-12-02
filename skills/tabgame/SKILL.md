@@ -55,7 +55,8 @@ file with a one-line `//` comment saying what it does (`game info` shows it).
 ```
 
 - camera rigs: `follow` (top-down behind), `chase` (behind the facing), `side`, `iso`, `orbit`,
-  `fixed` (`at`, `look`), `fps`; options `height`, `distance`, `target` (a tag).
+  `fixed` (`at`, `look`), `fps`; options `height`, `distance`, `target` (a tag). The studio draws a
+  ring under the player so it is easy to find (`marker: false` turns it off).
 - inputs: an axis is `wasd`, `arrows` or `wasd|arrows`; a button is `space`, `shift`, `enter`,
   `mouse`, `mouse2` or a letter; join with `|`.
 - tunables: every number a person might tweak (`g.tune.speed`). state: starting values
@@ -75,6 +76,9 @@ file with a one-line `//` comment saying what it does (`game info` shows it).
   Don't draw a game-over screen or write restart code.
 - `g.saved` is kept across restarts and reloads (best times, unlocked levels): plain values.
 - At the start the player sees itself and where to go (not a wall).
+- Feel: on a hit, a pickup or a loss, `g.fx.burst(e, { color: 4 })` at the spot with a `g.sfx`;
+  `g.fx.shake(0.3)` for a big hit, `g.fx.flash('#f44')` when the player is hurt. The runtime draws
+  them; never make particle entities or move the camera yourself.
 
 ## `g`: what a system gets
 
@@ -94,6 +98,7 @@ file with a one-line `//` comment saying what it does (`game info` shows it).
 | `g.sfx('coin')` | play a sound from sfx.js |
 | `g.emit('kill', e)`, `g.on('kill', fn)` | events (game test counts them) |
 | `g.hud.set(...)`, `g.hud.message(...)`, `g.end(reason)` | above |
+| `g.fx.burst(e or [x,y,z], { color, n, speed })`, `g.fx.shake(strength, s)`, `g.fx.flash(color, s)` | sparks, camera shake, a screen flash |
 | `g.vec(x, y, z)` | a new Vec3 |
 
 An entity `e` has `e.pos`, `e.vel`, `e.rot` (radians; `e.rot.y` is facing), `e.scale` (Vec3s),
@@ -170,6 +175,7 @@ Emit an event for every outcome (`g.emit('saved')`, `g.emit('lost')`) so a test 
 ## Rules
 
 - Small edits, in the file that owns the thing.
+- Every new rule emits an event when it happens (`g.emit('sting')`), so `game test` shows it working.
 - Never Math.random, Date, setTimeout, setInterval or requestAnimationFrame in a game file; no imports.
 - A system must not throw: check `g.player` and `g.over` first.
 - In a combined game (game.json `combined`) the player is the base game's: a rule from another

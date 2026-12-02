@@ -17,7 +17,7 @@ export class Fx {
   rnd() { this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff; return this.seed / 0x7fffffff; }
   count(k) { this.counts[k] = (this.counts[k] ?? 0) + 1; }
 
-  burst(at, { color = 6, n = 14, speed = 4, life = 0.5, size = 0.16 } = {}) {
+  burst(at, { color = 6, n = 18, speed = 5, life = 0.55, size = 0.32 } = {}) {
     this.count('burst');
     const p = at?.pos ?? at;
     const [x, y, z] = Array.isArray(p) ? p : [p?.x ?? 0, p?.y ?? 0, p?.z ?? 0];

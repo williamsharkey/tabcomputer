@@ -24,8 +24,18 @@ const SCHEMA = {
   properties: { ...Object.fromEntries(['see', 'contrast', 'hud', 'theme', 'overall'].map((k) => [k, { type: 'integer', minimum: 1, maximum: 5 }])), issues: { type: 'array', items: { type: 'string' }, maxItems: 4 } },
 };
 
-/** shots: [{ label, path }] → { see, contrast, hud, theme, overall, issues, cost, ms } (or { error }) */
-export function judge(shots, { goal = '', request = '', model = 'haiku' } = {}) {
+/**
+ * shots: [{ label, path }] → { see, contrast, hud, theme, overall, issues, cost, ms } (or { error }).
+ * votes: how many times to ask (a single verdict moves by about ±1 between runs); scores are the mean.
+ */
+export function judge(shots, { votes = 1, ...o } = {}) {
+  const vs = Array.from({ length: votes }, () => judgeOnce(shots, o)).filter((v) => !v.error);
+  if (!vs.length) return judgeOnce(shots, o);
+  const mean = (k) => Math.round((vs.reduce((a, v) => a + v[k], 0) / vs.length) * 10) / 10;
+  return { see: mean('see'), contrast: mean('contrast'), hud: mean('hud'), theme: mean('theme'), overall: mean('overall'), issues: vs[0].issues, cost: vs.reduce((a, v) => a + (v.cost ?? 0), 0), ms: Math.max(...vs.map((v) => v.ms)), votes: vs.length };
+}
+
+function judgeOnce(shots, { goal = '', request = '', model = 'haiku' } = {}) {
   const prompt = [
     goal && `The game's goal: ${goal}`,
     request && `What the player asked for: ${request}`,

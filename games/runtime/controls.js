@@ -117,6 +117,8 @@ export class Controls {
   showTouch(on) {
     if (!this.pad || this.touchOn === on) return;
     this.touchOn = on; this.pad.style.display = on ? 'block' : 'none';
+    // the end screen says "press R" only with a keyboard: on a touch screen the Play again button says it
+    this.game.touch = on;
     if (this.hint) Object.assign(this.hint.style, on ? { top: '44px', bottom: 'auto', maxWidth: 'min(360px,86%)' } : { top: 'auto', bottom: '12px', maxWidth: 'min(360px,62%)' });
     // the card speaks of the sticks and buttons, not keys
     if (on && this.hint) for (const s of this.hint.querySelectorAll('span')) s.style.display = 'none';

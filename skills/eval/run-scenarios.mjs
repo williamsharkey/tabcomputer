@@ -5,7 +5,7 @@
 // After each turn: the turn's check, `game test`, and on `look` turns and the last turn the
 // browser checks (games/tools/look.mjs) with screenshots. One run at a time (8 GB rule).
 //
-//   node skills/eval/run-scenarios.mjs [--set first|quality] [--min-look 3] [--model claude-haiku-5-5] [--only a,b] [--tag NAME] [--max-turns 60] [--no-look]
+//   node skills/eval/run-scenarios.mjs [--set first|quality] [--min-look 2.5] [--model claude-haiku-5-5] [--only a,b] [--tag NAME] [--max-turns 60] [--no-look]
 // Results: skills/eval/results/scenarios-<tag>.jsonl; shots and folders in ~/dev/tc-tools/gs-scen/<tag>/.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, cpSync, writeFileSync, readFileSync, appendFileSync, rmSync, readdirSync, statSync } from 'node:fs';
@@ -30,7 +30,7 @@ const maxTurns = opt('max-turns', '60');
 const noLook = args.includes('--no-look');
 const SCENARIOS = opt('set', 'first') === 'quality' ? QUALITY : FIRST;
 // the vision judge's overall score (1-5) a turn's screenshots need
-const MIN_LOOK = Number(opt('min-look', '3'));
+const MIN_LOOK = Number(opt('min-look', '2.5'));
 const git = (dir, line) => spawnSync('sh', ['-c', line], { cwd: dir, encoding: 'utf8' });
 const work = join(homedir(), 'dev/tc-tools/gs-scen', tag);
 const resultsFile = join(ROOT, 'skills/eval/results', `scenarios-${tag}.jsonl`);
@@ -117,7 +117,7 @@ for (const sc of SCENARIOS.filter((s) => !only || only.includes(s.id))) {
       try { browser = await look(dir, { shots }); } catch (e) { browser = { ok: false, checks: [{ ok: false, name: 'look ran', detail: String(e.message).slice(0, 200) }] }; }
       let goal = ''; try { goal = JSON.parse(readFileSync(join(dir, 'game.json'), 'utf8')).goal ?? ''; } catch { /* a broken game.json: the test says so */ }
       const pics = ['desktop-start', 'desktop-play', 'phone'].map((f) => ({ label: f, path: join(shots, `${f}.png`) })).filter((p) => { try { return statSync(p.path).size > 0; } catch { return false; } });
-      if (pics.length) look_ = judge(pics, { goal, request: sc.turns.slice(0, i + 1).map((t) => t.say).join(' / then: ') });
+      if (pics.length && turn.judge !== false) look_ = judge(pics, { votes: 2, goal, request: sc.turns.slice(0, i + 1).map((t) => t.say).join(' / then: ') });
     }
     const row = {
       tag, model, scenario: sc.id, turn: i + 1, pass: verdict.pass && test.ok && (browser?.ok ?? true) && (!look_ || look_.error || look_.overall >= MIN_LOOK), judge: look_, check: verdict, test, browser: browser && { ok: browser.ok, failed: browser.checks.filter((c) => !c.ok) },

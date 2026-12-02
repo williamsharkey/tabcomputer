@@ -122,7 +122,7 @@ export class Game {
     }
     this.persist();
     this.emit('over', reason);
-    this.hud.message(`${String(reason).toUpperCase()}\n${line}press R to play again`, 9999, this.t);
+    this.hud.message(`${String(reason).toUpperCase()}\n${line}${this.touch ? '' : 'press R to play again'}`, 9999, this.t);
   }
   /** Start over: the level from setup, the state from game.json (R after the game ends). */
   restart() { this.hud.messages = []; this.fx.clear(); this.t = 0; return this.refresh({ keep: [], state: false }); }

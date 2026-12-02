@@ -13,7 +13,8 @@ export class Hud {
       parent.appendChild(this.el);
       this.msgEl = doc.createElement('div');
       this.msgEl.className = 'tg-msg';
-      this.msgEl.setAttribute('style', 'position:absolute;left:0;right:0;top:40%;text-align:center;font:700 28px system-ui,sans-serif;color:#fff;text-shadow:0 2px 4px #000;pointer-events:none;white-space:pre-line');
+      // a message (WAVE 2, the end screen) on a dark card in the middle, so it reads over any scene
+      this.msgEl.setAttribute('style', 'position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);max-width:calc(100% - 32px);box-sizing:border-box;padding:10px 22px;border-radius:14px;background:rgba(8,10,18,.6);text-align:center;font:700 28px/1.3 system-ui,sans-serif;color:#fff;text-shadow:0 2px 4px #000;pointer-events:none;white-space:pre-line;display:none');
       parent.appendChild(this.msgEl);
       this.flashEl = doc.createElement('div');
       this.flashEl.className = 'tg-flash';
@@ -31,7 +32,7 @@ export class Hud {
     const text = Object.entries(this.values).map(([k, v]) => `${k}: ${typeof v === 'number' ? Math.round(v * 10) / 10 : v}`).join('   ');
     if (this.el.textContent !== text) { this.el.textContent = text; this.el.style.display = text ? 'block' : 'none'; }
     const msg = this.messages.at(-1)?.text ?? '';
-    if (this.msgEl.textContent !== msg) this.msgEl.textContent = msg;
+    if (this.msgEl.textContent !== msg) { this.msgEl.textContent = msg; this.msgEl.style.display = msg ? 'block' : 'none'; }
   }
   remove() { this.el?.remove(); this.msgEl?.remove(); this.flashEl?.remove(); }
 }

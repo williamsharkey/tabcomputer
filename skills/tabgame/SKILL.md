@@ -55,7 +55,8 @@ file with a one-line `//` comment saying what it does (`game info` shows it).
 ```
 
 - camera rigs: `follow` (top-down behind), `chase` (behind the facing), `side`, `iso`, `orbit`,
-  `fixed` (`at`, `look`), `fps`; options `height`, `distance`, `target` (a tag).
+  `fixed` (`at`, `look`), `fps`; options `height`, `distance`, `target` (a tag). The studio draws a
+  ring under the player so it is easy to find (`marker: false` turns it off).
 - inputs: an axis is `wasd`, `arrows` or `wasd|arrows`; a button is `space`, `shift`, `enter`,
   `mouse`, `mouse2` or a letter; join with `|`.
 - tunables: every number a person might tweak (`g.tune.speed`). state: starting values
@@ -174,6 +175,7 @@ Emit an event for every outcome (`g.emit('saved')`, `g.emit('lost')`) so a test 
 ## Rules
 
 - Small edits, in the file that owns the thing.
+- Every new rule emits an event when it happens (`g.emit('sting')`), so `game test` shows it working.
 - Never Math.random, Date, setTimeout, setInterval or requestAnimationFrame in a game file; no imports.
 - A system must not throw: check `g.player` and `g.over` first.
 - In a combined game (game.json `combined`) the player is the base game's: a rule from another

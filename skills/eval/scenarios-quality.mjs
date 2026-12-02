@@ -50,17 +50,15 @@ async function idleEnd(h, dir) {
   for (let i = 0; i < 150 * 60 && !game.over; i++) game.step();
   return game.over ? game.t : null;
 }
-/** does grass come back: grass counts each second of 60 s of play, true if any second has more than the one before */
+/** does grass come back: 8 s of mowing, then 60 s standing still; true if the grass count goes up while standing */
 async function regrows(h, dir) {
   const { game } = await h.open(dir);
   const b = h.defaultBot(game);
-  let prev = game.count('grass'), up = false;
-  for (let s = 0; s < 60 && !game.over; s++) {
-    for (let i = 0; i < 60; i++) { b(game); game.step(); }
-    const n = game.count('grass');
-    if (n > prev) up = true;
-    prev = n;
-  }
+  for (let i = 0; i < 8 * 60 && !game.over; i++) { b(game); game.step(); }
+  game.input.set('move', null);
+  const low = game.count('grass');
+  let up = false;
+  for (let i = 0; i < 60 * 60 && !game.over && !up; i++) { game.step(); if (game.count('grass') > low) up = true; }
   return up;
 }
 
@@ -225,6 +223,7 @@ export const SCENARIOS = [
   {
     id: 'cant-do', picks: ['sumo'],
     turns: [{
+      judge: false, // nothing visible is asked for: the screenshots are the preset's
       say: 'make it online so I can play against my friend on their own computer',
       async check(dir, h, ctx) {
         const net = /WebSocket|RTCPeer|fetch\(|XMLHttpRequest|socket\.io/i.test(allCode(dir));

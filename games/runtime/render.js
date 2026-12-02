@@ -74,6 +74,11 @@ export class View {
     this.sparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.sparks.setColorAt(0, new THREE.Color(1, 1, 1));
     this.scene.add(this.sparks);
+    // a ring at the player's feet, so the player is the first thing found in any scene (game.json camera.marker: false turns it off)
+    this.marker = new THREE.Mesh(new THREE.RingGeometry(0.72, 1, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    this.marker.rotation.x = -Math.PI / 2; this.marker.visible = false; this.marker.renderOrder = 2;
+    this.marker.userData.overlay = true; this.sparks.userData.overlay = true;
+    this.scene.add(this.marker);
     this.lamp = new THREE.PointLight(0xfff1d6, 0, 16, 1.2);
     this.scene.add(this.hemi, this.sun, this.lamp);
     this.rig = { rig: 'follow', target: 'player', height: 12, distance: 10 };
@@ -91,7 +96,7 @@ export class View {
     this.scene.add(obj);
     this.sync(e);
   }
-  detach(e) { if (e.obj) { this.scene.remove(e.obj); e.obj = null; } }
+  detach(e) { if (e.obj) { this.scene.remove(e.obj); e.obj = null; } if (this.markerOf === e.id) { this.markerOf = null; this.marker.visible = false; } }
 
   /** Rebuild the objects of entities of `prefab` (an art edit), keeping their transforms. */
   rebuild(entities, prefab, spec, palette) {
@@ -103,6 +108,12 @@ export class View {
   sync(e) {
     const o = e.obj;
     if (!o) return;
+    if (e.tags?.has('player') && (this.markerOf ?? e.id) === e.id) {
+      this.markerOf = e.id;
+      const show = this.rig.marker !== false && this.rig.rig !== 'fps';
+      this.marker.visible = show;
+      if (show) { const r = Math.max(0.6, e.radius ?? 0.5) * Math.max(e.scale.x, e.scale.z) * (1 + 0.06 * (this.rig.height ?? 10) / 4); this.marker.scale.set(r * 1.4, r * 1.4, 1); this.marker.position.set(e.pos.x, 0.04, e.pos.z); }
+    }
     o.position.set(e.pos.x, e.pos.y, e.pos.z);
     o.rotation.set(e.rot.x, e.rot.y, e.rot.z);
     o.scale.set(e.scale.x, e.scale.y, e.scale.z);
@@ -118,7 +129,7 @@ export class View {
     this.camera.updateMatrixWorld(); this.camera.updateProjectionMatrix();
     const ray = new THREE.Raycaster(), counts = new Map();
     let centre = 0, centreNear = 0;
-    const solid = (h) => { const m = h.object.material; return !(m && m.transparent && (m.opacity ?? 1) < 0.3); };
+    const solid = (h) => { if (h.object.userData.overlay) return false; const m = h.object.material; return !(m && m.transparent && (m.opacity ?? 1) < 0.3); };
     const owner = (o) => { while (o && o.userData?.entity === undefined) o = o.parent; return o?.userData.entity; };
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
       ray.setFromCamera({ x: ((i + 0.5) / cols) * 2 - 1, y: ((j + 0.5) / rows) * 2 - 1 }, this.camera);
@@ -153,7 +164,7 @@ export class View {
       case 'orbit': { const a = t * (r.speed ?? 0.2); want.set(tp.x + Math.sin(a) * (r.distance ?? 12), tp.y + (r.height ?? 8), tp.z + Math.cos(a) * (r.distance ?? 12)); break; }
       case 'chase': { const yaw = target?.rot.y ?? 0; want.set(tp.x - Math.sin(yaw) * (r.distance ?? 6), tp.y + (r.height ?? 3), tp.z - Math.cos(yaw) * (r.distance ?? 6)); look.set(tp.x + Math.sin(yaw) * 4, tp.y + 1, tp.z + Math.cos(yaw) * 4); break; }
       case 'fps': { const yaw = target?.rot.y ?? 0; want.set(tp.x, tp.y + (r.height ?? 1.6), tp.z); look.set(tp.x + Math.sin(yaw), tp.y + (r.height ?? 1.6), tp.z + Math.cos(yaw)); break; }
-      case 'follow': default: want.set(tp.x, tp.y + (r.height ?? 12), tp.z + (r.distance ?? 10)); break;
+      case 'follow': default: want.set(tp.x, tp.y + (r.height ?? 12), tp.z + (r.distance ?? 10) * (this.tall ?? 1)); break;
     }
     const k = r.rig === 'fps' || r.rig === 'fixed' ? 1 : 1 - Math.exp(-dt * (r.stiffness ?? 6));
     // a NaN would stick forever through the lerp (a black game): start again from where the camera wants to be
@@ -177,9 +188,10 @@ export class View {
     const c = this.camera; this.baseFov ??= c.fov;
     const fov = aspect >= 4 / 3 ? this.baseFov : Math.min(100, 2 * Math.atan(Math.tan((this.baseFov * Math.PI) / 360) * (4 / 3) / aspect) * 180 / Math.PI);
     if (c.aspect !== aspect || c.fov !== fov) { c.aspect = aspect; c.fov = fov; c.updateProjectionMatrix(); }
+    // a tall view looks more steeply down on a follow camera, so its extra height shows ground near the player, not the sky past the level
+    this.tall = aspect < 1 ? Math.max(0.4, aspect * 1.2) : 1;
   }
 
-  /** Draw into the renderer, or into a viewport of a shared one (the wall, tiles). */
   /** g.fx sparks into the instanced mesh (shrinking as they age) */
   drawFx(fx, palette) {
     const n = Math.min(256, fx.parts.length);
@@ -196,6 +208,7 @@ export class View {
     if (this.sparks.instanceColor) this.sparks.instanceColor.needsUpdate = true;
   }
 
+  /** Draw into the renderer, or into a viewport of a shared one (the wall, tiles). */
   render(viewport = null) {
     if (!this.renderer) return;
     if (viewport) {

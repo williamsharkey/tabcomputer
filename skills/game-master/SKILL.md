@@ -20,6 +20,10 @@ for theirs: read one only when the task is mostly that role's.
 Undo ("undo that", "I liked it better before", "go back"): run `game undo` (each run goes back
 one turn), then `game test .`, and say what is back. Never undo by rewriting files.
 
+What the studio can't do: online play between computers, accounts, servers, uploading pictures
+or sounds, real money. Say so in one sentence without offering to build it, offer the nearest
+thing it can do (two players on one keyboard, a ghost of your best run), and change nothing yet.
+
 Change only what the request is about. "Make it easier" is tunables (slower enemies, more hp,
 fewer per wave), not a rewrite; "make it look like X" is prefabs.js and style.json only.
 

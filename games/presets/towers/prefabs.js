@@ -4,7 +4,7 @@ export default {
     { shape: 'capsule', size: [0.8, 1.4], color: 3, at: [0, 0.7, 0] },
     { shape: 'cone', size: [0.9, 0.5], color: 6, at: [0, 1.65, 0] },
   ] },
-  creep: { tags: ['enemy'], radius: 0.5, data: { hp: 3, wp: 0 }, parts: [{ shape: 'sphere', size: [0.9], color: 4, at: [0, 0.45, 0] }] },
+  creep: { tags: ['enemy'], radius: 0.5, data: { hp: 3, wp: 0 }, parts: [{ shape: 'sphere', size: [1.1], color: 4, at: [0, 0.55, 0] }] },
   tower: { tags: ['tower', 'solid'], radius: 0.7, parts: [
     { shape: 'cylinder', size: [1.2, 2], color: 2, at: [0, 1, 0] },
     { shape: 'cone', size: [1.4, 0.8], color: 3, at: [0, 2.4, 0] },

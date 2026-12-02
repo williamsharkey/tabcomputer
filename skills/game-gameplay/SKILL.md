@@ -20,6 +20,9 @@ You own `systems/move/*.js`, `systems/gameplay/*.js`, and in `game.json` the `tu
 
 ## Recipes (adapt names and tunables)
 
+A clock that ends the game is `systems/gameplay/timer.js` and shows its own time
+(`g.hud.set('time', Math.ceil(g.state.time))`): with that name, a combined game keeps one clock.
+
 A system that spawns things on a timer:
 ```js
 export default function spawner(g, dt) {

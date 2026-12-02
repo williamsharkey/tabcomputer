@@ -13,9 +13,11 @@ resetting it. Never write a game loop, a renderer or `requestAnimationFrame`: wr
 
 1. `game info .` first: every system with what it does, the prefabs and their tags, inputs,
    tunables, state and what the level contains, in about 20 lines. Then read only the files
-   you will change. This skill is the whole API: never read the runtime's source.
-2. Make all the edits for one step, then run `game test .` once. Don't read back a file you
-   just wrote.
+   you will change, with Read (not cat: Edit and Write need a Read first). This skill is the
+   whole API: never read the runtime's source.
+2. Make all the edits for one step, then run `game test .` once. Send independent Writes,
+   Edits and Reads together in one message (parallel tool calls), not one per turn. Don't read
+   back a file you just wrote.
 3. Stop when `game test .` exits 0 and its numbers show the change working (events, score,
    entity counts). Then answer the player in 1–3 plain sentences: what changed and what to
    try. No headings, lists, file names or test output; they are playing it live. Like:
@@ -121,7 +123,7 @@ export default {
 ```
 
 Shapes: `box [w,h,d]`, `sphere [d]`, `cylinder [d,h]`, `cone [d,h]`, `capsule [d,h]`, `plane [w,d]`,
-`torus [d, thickness]`, `ring [d]`; `at` offsets, `rot` radians, `opacity`. Colors are palette
+`torus [d, thickness]` (a standing hoop), `ring [d]` (plane and ring lie flat already); `at` offsets, `rot` radians, `opacity`. Colors are palette
 indexes (0 ground, 1 foliage, 2 light, 3 player, 4 danger/enemy, 5 dark, 6 pickup/gold, 7 sky)
 or CSS colors; indexes recolor with the style.
 
@@ -171,6 +173,12 @@ export default function bot(g) {
 ```
 
 Emit an event for every outcome (`g.emit('saved')`, `g.emit('lost')`) so a test shows it.
+
+A test is a check, not a goal: once it ends `OK` and the events show each new rule happening,
+stop testing. The bot doesn't have to win or play well; never retune the game to suit the bot, and never
+debug a bot to reach a rule (a lock that needs 3 keys): read the rule over once and tell the
+player what to try.
+Run plain commands (`game test .`), never with `; echo $?` or pipes: the last line is the verdict.
 
 ## Rules
 

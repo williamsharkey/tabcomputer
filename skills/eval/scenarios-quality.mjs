@@ -29,8 +29,9 @@ async function survives(h, dir, seed, cap = 240) {
   for (let i = 0; i < cap * 60 && !game.over; i++) { b(game); game.step(); }
   return game.over ? game.t : cap;
 }
-/** how far the player gets in `secs` holding the move axis one way (and the action `button` if given); best of four ways */
-async function reach(h, dir, button, secs = 2) {
+/** how far the player gets in `secs` holding the move axis one way (and the action `button` if given); best of four ways.
+ *  Short, so a fast mode doesn't reach the arena's edge (both would measure the same distance). */
+async function reach(h, dir, button, secs = 0.75) {
   let best = 0;
   for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const { game } = await h.open(dir);
@@ -125,7 +126,7 @@ export const SCENARIOS = [
           const b = boostAction(dir);
           if (!b) return ok(false, 'no input on shift');
           const [plain, fast] = [await reach(h, dir, null), await reach(h, dir, b)];
-          return ok(fast > 1.3 * plain, `2 s holding move: ${plain.toFixed(1)}; with ${b}: ${fast.toFixed(1)}`);
+          return ok(fast > 1.3 * plain, `0.75 s holding move: ${plain.toFixed(1)}; with ${b}: ${fast.toFixed(1)}`);
         },
       },
       {

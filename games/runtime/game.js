@@ -294,6 +294,7 @@ export class Game {
     if (top === 'sky' && share >= 0.85 && !lookingDown) warnings.push('the start view is almost all sky: the camera misses the level');
     const p = this.player;
     if (p && !['fps'].includes(rig.rig) && !this.view.sees(p.pos)) warnings.push('the player is not in view at the start (camera height, distance or target)');
+    for (const w of blendsIn(this.prefabs, this.palette, new Set([...this.world.entities.values()].map((e) => e.prefab)))) warnings.push(w);
     return { parts, warnings };
   }
 
@@ -311,4 +312,33 @@ export class Game {
       render: this.view ? this.view.digest() : null,
     };
   }
+}
+
+// ── colors that blend into the ground (firstLook) ──
+const rgbOf = (c, palette) => {
+  const hex = String(typeof c === 'number' ? palette[c] ?? '' : c ?? '').replace('#', '');
+  if (!/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(hex)) return null;
+  const f = hex.length === 3 ? hex.split('').map((x) => x + x).join('') : hex;
+  return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16) / 255);
+};
+const lumOf = (rgb) => rgb.reduce((s, c, i) => s + [0.2126, 0.7152, 0.0722][i] * (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4), 0);
+/** The things that matter (player, enemies, hazards, pickups, goals) whose main color is close to the ground's, in brightness and in color: the vision judge's most common complaint. */
+export function blendsIn(prefabs, palette, present) {
+  const out = [];
+  const ground = Object.entries(prefabs).find(([k, pf]) => present.has(k) && pf?.tags?.includes('ground'))?.[1];
+  const G = ground && rgbOf((ground.parts ?? [ground])[0]?.color, palette);
+  if (!G) return out;
+  for (const [k, pf] of Object.entries(prefabs)) {
+    if (!present.has(k) || !['player', 'enemy', 'hazard', 'pickup', 'goal'].some((t) => pf?.tags?.includes(t))) continue;
+    // its biggest solid part is what the eye reads
+    let main = null, big = -1;
+    for (const q of pf.parts ?? [pf]) { const v = (q.size ?? [1]).reduce((a, b) => a * b, 1) * (q.shape === 'plane' || q.shape === 'ring' ? 0.01 : 1); if (v > big && (q.opacity ?? 1) >= 0.6) { big = v; main = q; } }
+    const C = main && rgbOf(main.color, palette);
+    if (!C) continue;
+    const glows = (pf.parts ?? [pf]).some((q) => q.emissive !== undefined);
+    const [hi, lo] = [lumOf(G), lumOf(C)].sort((a, b) => b - a);
+    const ratio = (hi + 0.05) / (lo + 0.05), d = Math.hypot(G[0] - C[0], G[1] - C[1], G[2] - C[2]);
+    if (glows ? d < 0.25 && ratio < 1.5 : d < 0.45 && ratio < 1.7) out.push(`${k} blends into the ground (its color is close to the ground's): change its color or the ground's in prefabs.js or style.json`);
+  }
+  return out;
 }

@@ -11,6 +11,6 @@ export default {
   ] },
   cover: { tags: ['solid'], parts: [{ shape: 'box', size: [1, 2, 1], color: 5, at: [0, 1, 0] }] },
   jewel: { tags: ['pickup'], radius: 0.4, parts: [{ shape: 'box', size: [0.35, 0.35, 0.35], color: 6, emissive: 6, at: [0, 0.4, 0], rot: [0.6, 0.6, 0] }] },
-  hatch: { tags: ['goal'], radius: 0.8, parts: [{ shape: 'ring', size: [1.6], color: 1, emissive: 1, at: [0, 0.05, 0], rot: [-1.57, 0, 0] }] },
+  hatch: { tags: ['goal'], radius: 0.8, parts: [{ shape: 'ring', size: [1.6], color: 1, emissive: 1, at: [0, 0.05, 0] }] },
   floor: { tags: ['ground'], parts: [{ shape: 'plane', size: [30, 30], color: 0 }] },
 };

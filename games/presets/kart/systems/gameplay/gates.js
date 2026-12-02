@@ -7,6 +7,9 @@ export default function gates(g, dt) {
   g.each('gate', (e) => {
     const on = e.data.index === g.state.next;
     if (on) { next = e; e.tags.add('goal'); } else e.tags.delete('goal');
+    // the next gate is big and pulses; the others are small, so you can see where to go
+    const k = on ? 1.1 + 0.1 * Math.sin(g.t * 6) : 0.5;
+    e.scale.set(k, k, k);
   });
   if (!next || p.pos.dist2d(next.pos) > g.tune.gateRadius) return;
   g.state.score += 1;

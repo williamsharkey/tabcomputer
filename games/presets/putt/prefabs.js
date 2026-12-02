@@ -6,8 +6,9 @@ export default {
   arrow: { tags: ['arrow'], parts: [{ shape: 'box', size: [0.12, 0.05, 1], color: 3, emissive: 3, at: [0, 0.05, 0.9] }, { shape: 'cone', size: [0.35, 0.4], color: 3, at: [0, 0.05, 1.5], rot: [1.57, 0, 0] }] },
   cup: { tags: ['goal'], radius: 0.45, parts: [
     { shape: 'cylinder', size: [0.9, 0.04], color: 5, at: [0, 0.01, 0] },
-    { shape: 'cylinder', size: [0.05, 2], color: 2, at: [0, 1, 0] },
-    { shape: 'box', size: [0.7, 0.4, 0.04], color: 4, at: [0.35, 1.8, 0] },
+    { shape: 'ring', size: [1.5], color: 6, emissive: 6, at: [0, 0.03, 0] },
+    { shape: 'cylinder', size: [0.08, 3], color: 2, at: [0, 1.5, 0] },
+    { shape: 'box', size: [1.2, 0.7, 0.05], color: 6, emissive: 6, at: [0.6, 2.6, 0] },
   ] },
   bumper: { tags: ['solid'], radius: 0.8, parts: [{ shape: 'cylinder', size: [1.6, 0.6], color: 4, at: [0, 0.3, 0] }] },
   rail: { tags: ['rail'], parts: [{ shape: 'box', size: [1, 0.5, 1], color: 1, at: [0, 0.25, 0] }] },

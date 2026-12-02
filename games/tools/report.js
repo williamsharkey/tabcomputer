@@ -22,5 +22,8 @@ export function report(r) {
   if (r.draws !== null && r.draws !== undefined && r.render) lines.push(`render: ${r.render.meshes} meshes, ${r.render.triangles} triangles, ${r.draws} draw calls total, ${r.programs} shader programs`);
   const watches = (r.signals ?? []).filter((l) => l.startsWith('watches:'));
   if (watches.length) lines.push(`watches fired: ${watches.length}\n  ${watches.slice(-5).join('\n  ')}`);
+  // the verdict last, so nobody needs `; echo $?`
+  const np = r.problems?.length ?? 0, ne = r.errors?.length ?? 0;
+  lines.push(np || ne ? `FAILED (exit 1): ${np} problems, ${ne} errors` : r.look?.warnings?.length ? 'OK (exit 0), but fix the WARNINGs' : 'OK (exit 0)');
   return lines.join('\n');
 }

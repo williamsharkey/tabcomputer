@@ -34,6 +34,17 @@ describe('combining presets', () => {
     expect(s.hud).toMatch(/grass: .*hp: /);
   });
 
+  it('a combined game keeps one clock, the base\'s: Horde + Rings does not end when the rings\' 45 s run out', async () => {
+    const r = combine(await loadPreset(join(PRESETS, 'horde')), [await loadPreset(join(PRESETS, 'rings'))]);
+    expect(r.manifest.systems.some((s) => s.includes('timer'))).toBe(false);
+    const out = tmp('hr');
+    writeGame(out, r.files);
+    const s = await playGame(out, { seconds: 60, render: false, bot: 'idle' });
+    expect(String(s.over || '')).not.toMatch(/rings/); // an idle player may still fall to the horde, never to the rings' clock
+    const m = combine(await loadPreset(join(PRESETS, 'mower')), [await loadPreset(join(PRESETS, 'rings'))]);
+    expect(m.manifest.systems.filter((x) => x.includes('timer'))).toEqual(['systems/gameplay/timer.js']);
+  });
+
   it('an edit to the combined game hot-swaps like any game', async () => {
     const out = tmp('mh2');
     writeGame(out, combine(await loadPreset(join(PRESETS, 'mower')), [await loadPreset(join(PRESETS, 'horde'))]).files);

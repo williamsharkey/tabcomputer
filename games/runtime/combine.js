@@ -5,7 +5,8 @@
 //
 // What the combined game takes:
 //   from the base: everything (movement, camera, inputs, level, HUD, music, style)
-//   from each other game: its gameplay and HUD systems (renamed <id>-<name>.js), its
+//   from each other game: its gameplay and HUD systems (renamed <id>-<name>.js) except its clock
+//   (systems/gameplay/timer.js: one clock per game, the base's, or a ring's 45 s ends a farm), its
 //   prefabs (not its player or ground), its sounds, tunables and state it adds,
 //   and its level as a function in setup.js that skips a second player or ground.
 // Conflicts (the same tunable, prefab or sound name) keep the base's and are listed
@@ -46,6 +47,7 @@ export function combine(base, others) {
     for (const rel of o.manifest.systems ?? []) {
       const m2 = /^systems\/(gameplay|ui)\/(.+)$/.exec(rel);
       if (!m2) continue; // its movement stays with it: one movement scheme per game
+      if (rel === 'systems/gameplay/timer.js') continue; // its clock too: one clock per game
       const to = `systems/${m2[1]}/${id}-${m2[2]}`;
       // the file's own first comment stays first (game info shows it), with where it came from
       const said = o.files[rel].split('\n').find((l) => l.trim().startsWith('//'))?.trim().replace(/^\/\/\s*/, '');

@@ -11,7 +11,7 @@ export default {
   ] },
   dart: { tags: ['projectile'], radius: 0.3, parts: [{ shape: 'sphere', size: [0.3], color: 6, emissive: 6, at: [0, 1.8, 0] }] },
   waypoint: { tags: ['path'], parts: [{ shape: 'plane', size: [2.4, 2.4], color: 5, at: [0, 0.02, 0] }] },
-  site: { tags: ['target'], radius: 0.8, parts: [{ shape: 'ring', size: [1.4], color: 6, at: [0, 0.03, 0], rot: [-1.57, 0, 0] }] },
+  site: { tags: ['target'], radius: 0.8, parts: [{ shape: 'ring', size: [1.4], color: 6, at: [0, 0.03, 0] }] },
   base: { tags: ['base', 'solid'], radius: 1.5, parts: [{ shape: 'box', size: [3, 2.5, 3], color: 3, at: [0, 1.25, 0] }] },
   ground: { tags: ['ground'], parts: [{ shape: 'plane', size: [44, 44], color: 0 }] },
 };

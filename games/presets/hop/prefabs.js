@@ -11,5 +11,5 @@ export default {
     { shape: 'cylinder', size: [0.1, 3], color: 2, at: [0, 1.5, 0] },
     { shape: 'box', size: [1, 0.6, 0.05], color: 4, at: [0.5, 2.7, 0] },
   ] },
-  ground: { tags: ['ground'], parts: [{ shape: 'plane', size: [120, 12], color: 0 }] },
+  ground: { tags: ['ground'], parts: [{ shape: 'plane', size: [120, 44], color: 0 }] },
 };

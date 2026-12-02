@@ -7,8 +7,9 @@ import { describe, it, expect } from 'vitest';
 import { parseHTML } from 'linkedom';
 // @ts-ignore plain JS modules
 import { openGame } from '../../../games/tools/node.mjs';
+import { gridCols } from '../../../games/runtime/stage.js';
 // @ts-ignore
-import { Controls, describeControls, View } from '../../../games/runtime/index.js';
+import { Controls, describeControls, View, Audio, checkScore, blendsIn } from '../../../games/runtime/index.js';
 
 const PRESETS = decodeURIComponent(new URL('../../../games/presets/', import.meta.url).pathname);
 const page = () => { const { document } = parseHTML('<!doctype html><html><body><div id="hud"></div></body></html>'); return { document, hud: document.getElementById('hud') }; };
@@ -132,5 +133,47 @@ describe('g.fx (game feel the runtime draws)', () => {
     expect(a.stats().fx).toEqual({ burst: 1, shake: 1, flash: 1 });
     expect(a.stats().state).toEqual(b.stats().state);
     expect(a.player.pos.toArray()).toEqual(b.player.pos.toArray());
+  });
+});
+
+describe('music that is not whole bars', () => {
+  it('a 17-step track is no problem: it plays padded with rests to 32 steps, so it stays on the bar', () => {
+    const score = { bpm: 120, steps: 16, tracks: [{ inst: 'bass', notes: Array(17).fill('C2').join(' ') }] };
+    expect(checkScore(score)).toEqual([]);
+    let t = 0;
+    const a = new Audio({ now: () => t });
+    a.setMusic(score);
+    a.tick(0); // the clock starts here
+    t = 64 * (60 / 120 / 4) - 0.001; // just under 64 steps
+    a.tick(0);
+    const notes = a.events.filter((e) => e[1] === 'note').length;
+    expect(notes).toBe(17 * 2); // two padded loops of 32 steps, 17 notes each
+  });
+});
+
+describe('things that blend into the ground (game test warns)', () => {
+  const prefabs = (spike: number) => ({
+    ground: { tags: ['ground'], parts: [{ shape: 'plane', size: [10, 10], color: 0 }] },
+    spikes: { tags: ['hazard'], parts: [{ shape: 'cone', size: [0.5, 0.6], color: spike }] },
+    rock: { tags: ['solid'], parts: [{ shape: 'box', size: [1, 1, 1], color: 1 }] },
+  });
+  const palette = ['#6b4f2e', '#6b4f2e', '#fff', '#2f80ed', '#d23c3c', '#2b2b33', '#ffd23f', '#8fd4ff'];
+  const all = new Set(['ground', 'spikes', 'rock']);
+  it('a dark red spike on brown ground is flagged; a bright one is not; scenery never is', () => {
+    expect(blendsIn(prefabs(4), palette, all)).toEqual([expect.stringMatching(/^spikes blends into the ground/)]);
+    expect(blendsIn(prefabs(4), palette.map((c, i) => (i === 4 ? '#ff3b30' : c)), all)).toEqual([]);
+    expect(blendsIn(prefabs(4), palette, new Set(['ground', 'rock']))).toEqual([]); // not in the level
+  });
+});
+
+describe('the grid adapts to the screen', () => {
+  it('cells come out roughly square: more columns on a wide monitor, more rows on a phone', () => {
+    const cell = (n: number, w: number, h: number) => { const c = gridCols(n, w, h), r = Math.ceil(n / c); return { c, r, aspect: (w / c) / (h / r) }; };
+    expect(cell(20, 2560, 1000).c).toBeGreaterThan(cell(20, 1280, 1000).c);
+    expect(cell(20, 390, 750).r).toBeGreaterThan(cell(20, 390, 750).c);
+    for (const [n, w, h] of [[20, 1920, 1000], [20, 390, 700], [12, 1440, 800], [6, 390, 640], [16, 1100, 650], [8, 3440, 1300]]) {
+      const { aspect } = cell(n, w, h);
+      expect(aspect).toBeGreaterThan(0.6); expect(aspect).toBeLessThan(1.7);
+    }
   });
 });

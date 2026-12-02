@@ -171,3 +171,26 @@ The 20 presets judged alone: 2.95 → 3.20 (one vote each; 7 at 4, crawl the onl
 Still failing: key-maze's look (a first-person maze, judged on stills: walls fill the view),
 candy-towers' theme (Haiku's lollipops are cylinders), long-session's sixth turn (two boosts after
 "add a turbo on shift" to a game with a space boost; it toned down the other one).
+
+## Faster agents, fewer traps (2026-12-02, after Build 1057)
+
+Transcripts of the slow sessions (lighthouse 316 s / 53 turns, key-maze 150 s / 58, mole-daddy
+222 s / 54) showed where turns went: debugging a bot until it wins (key-maze wrote a path-finding
+bot.js to prove a 3-key lock), `; echo $?` and pipes after `game test`, re-reading files it had
+just `cat`ed, a music track one step off a bar (a problem, so two more test runs). Changes: the
+skill says a test is a check, not a goal (the bot needn't win; never debug a bot to reach a rule),
+`game test` ends with a verdict line (`OK (exit 0)` / `FAILED`), Read rather than cat, independent
+tool calls in one message; music that isn't whole bars is padded with rests (no problem);
+`--bot bot.js` is the game's own bot. The eval allows the plain shell commands the tab allows.
+Runtime: a combined game keeps one clock (the base's; an added game's timer.js is left out), kart's
+next gate is big and pulsing, putt is a fixed view of the whole green, rings and planes tipped
+flat by hand are drawn flat (7 presets had goals standing on edge, invisible from above), `game
+test` warns when a player, danger, pickup or goal blends into the ground (hop's spikes, plot's
+farmer), and the grid of games picks columns so tiles are roughly square on any screen.
+
+| Set | Before (final) | r2 | r3 |
+|---|---|---|---|
+| first: pass, cost, time | 10/13, $0.30, 16 min, 74 s/turn | 12/13, $0.20, 12 min, 54 s/turn | 11/13 (brick-hud: the check read "1:27" as no number; fixed), $0.29 (mole-daddy alone $0.12) |
+| quality: pass, cost, time | 13/14, $0.14, 7 min | 14/14, $0.13, 7 min | 14/14, $0.14, 7 min |
+
+Presets judged alone: 3.20 → 3.25. Key-maze's look stays the one judge failure (first-person stills).

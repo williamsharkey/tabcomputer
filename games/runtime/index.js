@@ -1,6 +1,6 @@
 // tabgame: the runtime tabcomputer's Game Studio runs games on (docs/GAMESTUDIO.md).
 // A game imports nothing from here unless it wants helpers: systems get `g`.
-export { Game } from './game.js';
+export { Game, blendsIn } from './game.js';
 export { World, Entity, Vec3, vec, seededRandom } from './world.js';
 export { Input, parseBindings, replayer } from './input.js';
 export { Controls, describeControls } from './controls.js';

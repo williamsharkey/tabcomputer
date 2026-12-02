@@ -238,9 +238,11 @@ export const SCENARIOS = [
         const b = h.bot('auto');
         for (let i = 0; i < 2 * 60; i++) { b(game); game.step(); }
         const tk = hudKey(game, /time|timer|clock|left/i), bk = hudKey(game, /best|high/i);
-        const t0 = Number(game.hud.values[tk]);
+        // seconds, from 87 or "1:27"
+        const secs = (v) => String(v ?? '').split(':').reduce((a, x) => a * 60 + Number(x), 0);
+        const t0 = secs(game.hud.values[tk]);
         for (let i = 0; i < 5 * 60; i++) { b(game); game.step(); }
-        const ticking = tk && Number(game.hud.values[tk]) < t0;
+        const ticking = tk && secs(game.hud.values[tk]) < t0;
         for (let i = 0; i < 400 * 60 && !game.over; i++) game.step();
         const score = game.state.score ?? 0;
         const msg = game.hud.messages.map((m) => m.text).join(' | ');

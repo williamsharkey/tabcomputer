@@ -3,7 +3,7 @@
   "title": "Putt",
   "goal": "Sink the ball in each cup in as few strokes as you can. The move keys turn the arrow toward that way; hold space to charge, let go to hit.",
   "tags": ["minigolf", "aim", "charge", "physics"],
-  "camera": { "rig": "follow", "target": "player", "height": 14, "distance": 10 },
+  "camera": { "rig": "fixed", "at": [0, 27, 19], "look": [0, 0, 0.5] },
   "inputs": { "move": "wasd|arrows", "swing": "space" },
   "tunables": { "turnSpeed": 3, "minPower": 3, "maxPower": 16, "chargeRate": 12, "drag": 0.8, "rollFriction": 1.2, "cupRadius": 0.45, "sinkSpeed": 5, "bounce": 0.8, "width": 10, "length": 14, "hitReach": 1.5 },
   "state": { "score": 0, "hole": 1, "strokes": 0, "power": 0, "tee": [0, 0, 0] },

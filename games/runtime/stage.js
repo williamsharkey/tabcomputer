@@ -28,6 +28,7 @@ export class Stage {
     this.renderer.setPixelRatio(Math.min(2, globalThis.devicePixelRatio ?? 1));
     this.tiles = [];          // { game, view, rect, hud, last, slot }
     this.slots = 0;           // spots reserved ahead of loading (no re-layout as games arrive)
+    this.cols = null;         // a fixed number of columns (Game Feed's grid), else the squarest for the count
     this.rects = [];          // every spot's rect, filled or not
     this.active = 0;
     this.idleHz = idleHz;
@@ -57,7 +58,7 @@ export class Stage {
   layout(cols = null) {
     const n = Math.max(this.tiles.length, this.slots) || 1;
     const w = this.canvas.clientWidth || this.canvas.width, h = this.canvas.clientHeight || this.canvas.height;
-    const c = cols ?? gridCols(n, w, h);
+    const c = cols ?? this.cols ?? gridCols(n, w, h);
     const r = Math.ceil(n / c);
     const tw = w / c, th = h / r;
     this.rects = Array.from({ length: n }, (_, i) => ({ x: (i % c) * tw, y: Math.floor(i / c) * th, w: tw, h: th }));

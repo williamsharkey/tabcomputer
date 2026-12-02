@@ -60,16 +60,23 @@ export async function installPreset(fs: FileSystem, id: string, dir: string): Pr
 }
 
 /** The skills (skills/ in the repository, served at /games/skills/) into the game's .claude/skills, and a hook that commits each agent turn. */
-export async function installSkills(fs: FileSystem, dir: string): Promise<void> {
+/** the skills' files, fetched once per page (Game Feed installs them for every job) */
+let skillTexts: Promise<Array<[string, string]>> | null = null;
+const skillFiles = () => (skillTexts ??= (async () => {
   const r = await fetch(`${SITE_GAMES}/skills/index.json`);
-  if (!r.ok) return;
+  if (!r.ok) { skillTexts = null; return []; }
   const files: string[] = await r.json();
-  for (const rel of files) {
-    const t = await fetch(`${SITE_GAMES}/skills/${rel}`);
-    if (!t.ok) continue;
+  const out: Array<[string, string]> = [];
+  for (const rel of files) { const t = await fetch(`${SITE_GAMES}/skills/${rel}`); if (t.ok) out.push([rel, await t.text()]); }
+  return out;
+})());
+export async function installSkills(fs: FileSystem, dir: string): Promise<void> {
+  const files = await skillFiles();
+  if (!files.length) return;
+  for (const [rel, text] of files) {
     const path = join(dir, `.claude/skills/${rel}`);
     await fs.mkdir(path.slice(0, path.lastIndexOf('/')), { recursive: true });
-    await fs.writeFile(path, await t.text());
+    await fs.writeFile(path, text);
   }
   const settings = join(dir, '.claude/settings.json');
   if (!(await fs.exists(settings))) {
@@ -98,6 +105,21 @@ export async function writeFiles(fs: FileSystem, dir: string, files: Record<stri
     await fs.mkdir(p.slice(0, p.lastIndexOf('/')), { recursive: true });
     await fs.writeFile(p, text);
   }
+}
+
+/** Copy a game folder (not its .claude or .git) */
+export async function copyGame(fs: FileSystem, from: string, to: string): Promise<void> {
+  const walk = async (rel: string): Promise<void> => {
+    for (const name of await fs.readdir(join(from, rel || '.'))) {
+      if (!rel && (name === '.claude' || name === '.git')) continue;
+      const r = rel ? `${rel}/${name}` : name;
+      const st = await fs.stat(join(from, r));
+      if (st.isDirectory()) { await fs.mkdir(join(to, r), { recursive: true }); await walk(r); }
+      else { await fs.mkdir(join(to, r).slice(0, join(to, r).lastIndexOf('/')), { recursive: true }); await fs.writeFile(join(to, r), await fs.readFile(join(from, r))); }
+    }
+  };
+  await fs.mkdir(to, { recursive: true });
+  await walk('');
 }
 
 /** Combine games (folders in the tab) into `out`. */
@@ -153,15 +175,15 @@ export const allSessions = () => [...sessions];
  * Run the game in `dir` on a stage (one tile), watching its files: each change
  * goes into the running game (the lightest update that works).
  */
-export async function openSession(fs: FileSystem, dir: string, stage: any, opts: { audioCtx?: AudioContext | null; document?: Document; hudParent?: HTMLElement } = {}): Promise<Session> {
+export async function openSession(fs: FileSystem, dir: string, stage: any, opts: { audioCtx?: AudioContext | null; document?: Document; hudParent?: HTMLElement; slot?: number; seed?: number } = {}): Promise<Session> {
   const s: Session = { dir, game: null, update: async () => null, stage, signals: [], onSignal: new Set(), stopWatch: () => {}, edits: [] };
   const loaded = await TG.loadGame(tabIO(fs, dir), {
-    view: stage.makeView(), document: opts.document ?? document, hudParent: opts.hudParent, audioCtx: opts.audioCtx ?? null, seed: 1, store: browserStore(`tabgame:${dir}`),
+    view: stage.makeView(), document: opts.document ?? document, hudParent: opts.hudParent, audioCtx: opts.audioCtx ?? null, seed: opts.seed ?? 1, store: browserStore(`tabgame:${dir}`),
     send: (c: string, l: string) => { s.signals.push(`${c}: ${l}`); if (s.signals.length > 400) s.signals.splice(0, 200); for (const fn of s.onSignal) fn(c, l); },
   });
   s.game = loaded.game;
   s.update = async (rel: string) => { const r = await loaded.update(rel); s.edits.push({ rel, ...r, at: Date.now() }); return r; };
-  stage.add(s.game);
+  stage.add(s.game, opts.slot === undefined ? {} : { slot: opts.slot });
   // file changes in the folder → the running game, debounced per file
   const pending = new Map<string, ReturnType<typeof setTimeout>>();
   const prefix = dir.replace(/\/+$/, '') + '/';

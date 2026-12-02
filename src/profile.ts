@@ -15,6 +15,7 @@ import shiro from '../profiles/shiro/profile.json';
 import tabcomputer from '../profiles/tabcomputer/profile.json';
 import tabkernel from '../profiles/tabkernel/profile.json';
 import gamestudio from '../profiles/gamestudio/profile.json';
+import gamefeed from '../profiles/gamefeed/profile.json';
 
 export interface Brand { name: string; domain: string; tagline: string; description: string }
 
@@ -64,7 +65,8 @@ export interface Profile {
   shims: ProfileShims;
 }
 
-export const PROFILES: readonly Profile[] = [shiro as Profile, gamestudio as Profile, tabcomputer as Profile, tabkernel as Profile];
+// gamefeed before tabcomputer, whose *.tabcomputer.com would take its host
+export const PROFILES: readonly Profile[] = [shiro as Profile, gamefeed as Profile, gamestudio as Profile, tabcomputer as Profile, tabkernel as Profile];
 
 export const PROFILE_KEY = 'tabcomputer-profile';
 

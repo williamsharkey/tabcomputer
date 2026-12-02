@@ -8,6 +8,12 @@ One engine, two products:
   so localhost too): the Unix edition with the desktop, the TCP relay, Debian
   and native programs.
 
+Two more ride on tabcomputer's engine and desktop, each opening one app full screen:
+**gamestudio** (tabcomputer.com: the Game Studio, docs/GAMESTUDIO.md) and **gamefeed**
+(gamefeed.tabcomputer.com: Game Feed, docs/GAMEFEED.md). A host goes to the first profile that
+names it, so gamefeed is listed before tabcomputer's `*.tabcomputer.com` in `src/profile.ts`
+(server.mjs reads `profiles/` in name order, which agrees).
+
 A **profile** is data, in `profiles/<id>/`:
 
 | File | What it holds |

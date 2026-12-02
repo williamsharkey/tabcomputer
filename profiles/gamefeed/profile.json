@@ -1,0 +1,38 @@
+{
+  "id": "gamefeed",
+  "name": "tabcomputer",
+  "hostname": "tabcomputer",
+  "description": "gamefeed.tabcomputer.com: Game Feed, tap instead of prompting. A grid of live games and idea cards; heart, thumbs-down, pick and refresh, and Claude builds the next generation while you watch.",
+  "hosts": [
+    "gamefeed.tabcomputer.com"
+  ],
+  "default": false,
+  "ui": "desktop",
+  "start": {
+    "app": "gamefeed",
+    "maximized": true,
+    "full": true
+  },
+  "welcome": false,
+  "brand": {
+    "name": "Game Feed",
+    "domain": "gamefeed.tabcomputer.com",
+    "tagline": "tap to make games: heart what you like, Claude builds the next ones",
+    "description": "A feed of live three.js games and ideas. Heart, thumbs-down, pick and refresh; Claude learns what you like and builds new games while you watch. Type a prompt any time, or pick a game and change it.",
+    "favicon": "/tabcomputer-favicon.svg",
+    "image": "/og.jpg"
+  },
+  "banner": "desktop",
+  "preinstall": [
+    "claude-native",
+    "ca-certificates"
+  ],
+  "shims": {
+    "claude": "native",
+    "claudeInstallSh": true,
+    "tabSsh": true,
+    "binCommandStat": true,
+    "debianOverlay": true,
+    "python": "cpython"
+  }
+}

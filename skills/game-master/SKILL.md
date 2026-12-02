@@ -14,7 +14,8 @@ for theirs: read one only when the task is mostly that role's.
 1. `game info .` (and PROMPT.md on the first turn). Decide which files the request touches.
 2. A one-line plan per step, then the step's edits, then `game test .`. Two or three steps is
    usual; a follow-up ("too hard", "faster", "bigger") is often one step in one file.
-3. Done when the test shows the request happening. Answer in at most 4 short lines.
+3. Done when the test shows the request happening. Answer as the tabgame skill says: 1–3
+   plain sentences, no list.
 
 Change only what the request is about. "Make it easier" is tunables (slower enemies, more hp,
 fewer per wave), not a rewrite; "make it look like X" is prefabs.js and style.json only.

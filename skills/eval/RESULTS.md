@@ -100,3 +100,22 @@ Per-call context: Claude Code's own prompt and tools are about 17.7k tokens of t
 reads before any game file (measured with a one-word reply); the game's CLAUDE.md and skill list
 are under 1k. So the levers are fewer calls (`game info` instead of reading every file, one
 test per step) and fewer tools, not shorter skills.
+
+## In a real tab (2026-12-02): where a player's wait goes
+
+One follow-up ("too hard, make it easier") on a copy of a player's Mole Daddy, run with `claude -p`
+inside the tab over the remote probe. The tools cost almost nothing there: `game test .` 70 ms,
+`game info .` 37 ms; Claude Code outside the model calls about 0.9 s per turn. The wait is the model.
+
+| Model | Skills | Time | Model time | Calls | Cost |
+|---|---|---|---|---|---|
+| Opus 5.5 (the account default the studio used) | as the game was made (old) | 40.7 s | 33.4 s | 11 | $0.43 |
+| Opus 5.5 | current | 17.0 s | 16.1 s | 8 | $0.33 |
+| Sonnet 5.5 | current | 9.1 s | 8.4 s | 8 | $0.17 |
+| Haiku 5.5 | current | 11.5 s | 10.6 s | 10 | $0.011 |
+
+All four made the game easier with tunables (Opus on old skills also added a rule). So the studio
+now starts agents with `--model haiku` (texts.js `MODEL`), refreshes a game's skills when it starts
+an agent (games kept the skills of the day they were made, which named a script not in the tab),
+and puts the reply rule in the system prompt: every model answered with a bulleted list when only
+the skills asked for 1–3 sentences.

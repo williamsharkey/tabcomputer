@@ -19,8 +19,16 @@ export const ROLE_FILES = {
  */
 export const UNUSED_TOOLS = ['WebFetch', 'WebSearch', 'NotebookEdit', 'Task', 'Agent', 'TodoWrite', 'ExitPlanMode', 'EnterPlanMode', 'KillShell', 'BashOutput', 'SlashCommand'];
 
-/** An agent's appended system prompt */
-export const systemPrompt = (role) => `You are the ${role} agent of this tabgame game. Use the tabgame skill and the game-${role} skill. You own: ${ROLE_FILES[role]}. Test every change with: game test .`;
+/**
+ * The model game agents run on. Measured in a tab on 2026-12-02 ("too hard, make it easier" on
+ * Mole Daddy, current skills): Haiku 11.5 s and 1¢, Sonnet 9.1 s and 17¢, Opus 17 s and 33¢, all
+ * the same result; the ten scenarios (skills/eval/RESULTS.md) pass on Haiku. /model in the panel
+ * switches a session.
+ */
+export const MODEL = 'haiku';
+
+/** An agent's appended system prompt (the reply rule is here too: a skill's alone was read as "a short list") */
+export const systemPrompt = (role) => `You are the ${role} agent of this tabgame game. Use the tabgame skill and the game-${role} skill. You own: ${ROLE_FILES[role]}. Test every change with: game test . The player is playing the game while you work: reply in 1-3 plain sentences (what changed, what to try), with no lists, headings, file names or test output.`;
 
 /** Go's first message to the master agent: the prompt and where the game starts from */
 export const goMessage = (want, picks) => picks.length

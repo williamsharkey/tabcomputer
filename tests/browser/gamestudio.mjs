@@ -61,8 +61,8 @@ try {
     const tick = (now) => {
       j.frames.push(now - prev); prev = now;
       for (const d of document.querySelectorAll('.sd-gamestudio .gs-huds > div')) {
-        const name = d.textContent.split('\n')[0].replace(/ …$|  ✓.*$/, '').trim(); if (!name) continue;
-        if (d.style.opacity === '.45' || d.style.opacity === '0.45') { j.placeholders++; }
+        const name = d.querySelector('.gs-cap b')?.textContent.trim(); if (!name) continue;
+        if (d.classList.contains('gs-loading')) { j.placeholders++; }
         const at = `${d.style.left},${d.style.top}`;
         if (seen.has(name) && seen.get(name) !== at) j.moves++;
         seen.set(name, at);
@@ -73,7 +73,7 @@ try {
   });
   const t0 = Date.now();
   await sh('game');
-  await page.waitForFunction(() => /games, one WebGL context/.test(document.querySelector('.sd-gamestudio .gs-badge')?.textContent ?? ''), null, { timeout: 60_000 });
+  await page.waitForFunction(() => /Hover to play/.test(document.querySelector('.sd-gamestudio .gs-badge')?.textContent ?? ''), null, { timeout: 60_000 });
   console.log(`wall up in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   const jank = await page.evaluate(() => { const j = window.__jank; j.done = true; const f = j.frames.slice(5); return { moves: j.moves, placeholders: j.placeholders, long: f.filter((x) => x > 50).length, worst: Math.round(Math.max(...f)), frames: f.length }; });
   console.log(`wall load: ${jank.frames} frames, ${jank.long} over 50 ms, worst ${jank.worst} ms; spots that moved: ${jank.moves}`);
@@ -168,7 +168,7 @@ try {
   const full = await studio(() => { const r = document.querySelector('.sd-win.gs-full')?.getBoundingClientRect(); return !!r && r.width === innerWidth && r.height === innerHeight; });
   check(full, 'Full screen covers the whole page');
   await page.locator('.sd-gamestudio [data-act=full]').click();
-  const out = await studio(() => ({ full: !!document.querySelector('.sd-win.gs-full'), state: window.__tabcomputer.desktop.windows().find((w) => w.appId === 'gamestudio')?.state, label: document.querySelector('.sd-gamestudio [data-act=full]').textContent }));
+  const out = await studio(() => ({ full: !!document.querySelector('.sd-win.gs-full'), state: window.__tabcomputer.desktop.windows().find((w) => w.appId === 'gamestudio')?.state, label: document.querySelector('.sd-gamestudio [data-act=full]').title }));
   check(!out.full && out.state === 'maximized' && /Full screen/.test(out.label), 'Desktop leaves full screen (the desktop shows around the studio)', JSON.stringify(out));
   await shot(page, 'agents');
 } catch (e) {

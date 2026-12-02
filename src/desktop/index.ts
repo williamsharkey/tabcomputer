@@ -1082,8 +1082,13 @@ export function bootDesktop(deps: DesktopDeps): Desktop {
           if (cover) cover.style.cssText = 'position:fixed;inset:0;z-index:100001;background:#101118';
           void wm.openApp(start.app, start.full ? { full: true } : undefined)
             .then((w) => { if (w && start.maximized && w.state !== 'maximized') w.maximize(); })
-            .finally(() => cover?.remove());
+            .finally(() => {
+              cover?.remove();
+              // the server's first frame of the app (server.mjs startShell) goes once the window is drawn over the page
+              requestAnimationFrame(() => requestAnimationFrame(() => { document.getElementById('start-shell')?.remove(); document.getElementById('start-shell-css')?.remove(); }));
+            });
         }
+        else { document.getElementById('start-shell')?.remove(); document.getElementById('start-shell-css')?.remove(); }
         // A live icon set showed its still so far: bring it to life (crossfaded)
         if (iconSet(iconSetId).kind === 'live') void switchIconSet(iconSetId);
       };

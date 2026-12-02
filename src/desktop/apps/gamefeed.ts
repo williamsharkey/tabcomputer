@@ -24,7 +24,13 @@ const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeA
 const CSS = `
 .sd-win.gf-full{position:fixed!important;inset:0!important;width:auto!important;height:auto!important;z-index:100001!important;border-radius:0!important;box-shadow:none!important}
 .sd-win.gf-full>.sd-titlebar,.sd-win.gf-full>.sd-resize{display:none!important}.sd-win.gf-full .sd-body{border-radius:0!important}
-.sd-phone .sd-win.gf-full{top:env(safe-area-inset-top)!important;bottom:var(--sd-pill-h,22px)!important}
+.sd-win.gf-full.sd-opening{opacity:1!important;transform:none!important}.sd-win.gf-full{transition:none!important}
+.sd-phone .sd-win.gf-full{top:0!important;bottom:0!important}
+.sd-phone:has(.sd-win.gf-full:not(.sd-minimized)) .sd-pill{display:none}
+.gf-top{padding-top:max(6px,env(safe-area-inset-top))}
+.gf-bar button.gf-dot{min-width:0;min-height:36px;width:22px;padding:0;border:0;background:none;display:inline-flex;align-items:center;justify-content:center}
+.gf-dot i{display:block;width:14px;height:14px;border-radius:50%;background:#febc2e;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25)}
+.gf-dot:hover i{background:#ffcc4d}
 .gf{display:flex;flex-direction:column;height:100%;background:#0c0d13;color:#eef;font:14px/1.3 system-ui,-apple-system,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 .gf-bar{display:flex;gap:6px;align-items:center;padding:6px 8px}
 .gf-bar button,.gf-playbar button,.gf-acts button,.gf-chips button{min-width:38px;min-height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#eef;font:600 15px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
@@ -72,6 +78,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
   root.tabIndex = 0;
   root.innerHTML = `
     <div class="gf-bar gf-top">
+      <button class="gf-dot" data-act="min" title="Show the desktop (this computer's other apps)" aria-label="Minimize"><i></i></button>
       <button data-act="back" title="Back a generation" aria-label="Back">◀</button>
       <button data-act="fwd" title="Forward a generation" aria-label="Forward">▶</button>
       <b class="gf-name" style="margin:0 4px;white-space:nowrap">Game Feed</b>
@@ -419,6 +426,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!b) return;
     switch (b.dataset.act) {
       case 'new': void refresh(); break;
+      case 'min': win.minimize(); break;
       case 'back': if (F.step(state, -1)) { save(); void render(); } break;
       case 'fwd': if (F.step(state, 1)) { save(); void render(); } break;
       case 'add': addTyped(); break;

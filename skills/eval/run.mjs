@@ -6,7 +6,7 @@
 //
 // Each run: a fresh folder in ~/dev/tc-tools/gs-eval/<tag>/ with the fixture game, the
 // tabgame skill and the role's skill in .claude/skills/, then
-//   claude -p "<task> ..." --model M --output-format json --allowedTools Read Edit Write Glob Grep Skill "Bash(node:*)"
+//   claude -p "<task> ..." --model M --output-format json --allowedTools Read Edit Write Glob Grep Skill "Bash(game:*)" "Bash(node:*)"
 // Results append to skills/eval/results/<tag>.jsonl; a summary table prints at the end.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, cpSync, writeFileSync, readFileSync, appendFileSync, existsSync, rmSync } from 'node:fs';
@@ -62,12 +62,12 @@ function installSkills(dir, role) {
 }
 
 function runClaude(dir, model, prompt) {
-  const env = { ...process.env, TABGAME: GAMES };
+  const env = { ...process.env, TABGAME: GAMES, PATH: `${join(GAMES, 'tools/bin')}:${process.env.PATH}` };
   delete env.CLAUDECODE;
   const t0 = Date.now();
   const r = spawnSync('claude', ['-p', prompt, '--model', model, '--output-format', 'json', '--max-turns', maxTurns,
     '--permission-mode', 'acceptEdits', '--setting-sources', 'project',
-    '--allowedTools', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Skill', 'Bash(node:*)'],
+    '--allowedTools', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Skill', 'Bash(game:*)', 'Bash(node:*)'],
   { cwd: dir, env, encoding: 'utf8', timeout: 15 * 60_000, maxBuffer: 64 * 1024 * 1024 });
   let out = {};
   try { out = JSON.parse(r.stdout.trim().split('\n').pop()); } catch { out = { is_error: true, result: (r.stderr || r.stdout || '').slice(-400) }; }
@@ -87,7 +87,7 @@ for (const task of TASKS.filter((t) => !only || only.includes(t.id))) {
       if (!recheck) { task.prep?.(workDir); if (!noSkills) installSkills(workDir, task.role); }
       const prompt = noSkills
         ? `${task.prompt}\n\nThis folder is a three.js game that runs on the tabgame runtime${task.fixture === 'empty' ? ' — it is empty: create the game' : ''}. Test your change with: node $TABGAME/tools/play.mjs .`
-        : `${task.prompt}\n\nThis folder is a tabgame game (three.js, tabcomputer's Game Studio)${task.fixture === 'empty' ? ' — it is empty: create the game' : ''}. Use the tabgame skill and the ${task.role} skill. Test your change with: node $TABGAME/tools/play.mjs .`;
+        : `${task.prompt}\n\nThis folder is a tabgame game (three.js, tabcomputer's Game Studio)${task.fixture === 'empty' ? ' — it is empty: create the game' : ''}. Use the tabgame skill and the ${task.role} skill. Test your change with: game test .`;
       const run = args.includes('--dry') || recheck ? { ms: 0, cost: 0, turns: 0, error: null } : runClaude(workDir, model, prompt);
       let verdict;
       try { verdict = await task.check(workDir, helpers, base); } catch (err) { verdict = { pass: false, detail: `check failed: ${String(err?.message ?? err).slice(0, 300)}` }; }

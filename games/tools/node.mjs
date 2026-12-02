@@ -31,6 +31,8 @@ async function linkedom() {
 }
 
 /** Open the game in `dir`. opts: { render: true, seed: 1, intervals, send(channel, line) } */
+let opens = 0;
+
 export async function openGame(dir, opts = {}) {
   hook();
   dir = resolvePath(dir);
@@ -49,13 +51,16 @@ export async function openGame(dir, opts = {}) {
     view = new View({ renderer, aspect: 640 / 360 });
   }
   const signals = [];
+  const opened = ++opens;
   const io = {
     read: (rel) => readFile(join(dir, rel), 'utf8'),
-    load: (rel, v) => import(`${pathToFileURL(join(dir, rel)).href}?v=${v}`),
+    // a fresh module for every open: Node caches by URL, and a folder edited between two opens
+    // (an agent's next turn) must not get the first open's code
+    load: (rel, v) => import(`${pathToFileURL(join(dir, rel)).href}?v=${v}&o=${opened}`),
   };
   const has = async (rel) => { try { await access(join(dir, rel)); return true; } catch { return false; } };
   const loaded = await loadGame(io, {
-    view, document, hudParent: root, seed: opts.seed ?? 1, intervals: opts.intervals,
+    view, document, hudParent: root, seed: opts.seed ?? 1, intervals: opts.intervals, store: opts.store,
     send: (ch, line) => { signals.push([ch, line]); opts.send?.(ch, line); },
   });
   const files = new Map();
@@ -68,12 +73,15 @@ export async function openGame(dir, opts = {}) {
 
 /** Run a game for `seconds` with a bot; the stats, plus render counts and signals. */
 export async function playGame(dir, { seconds = 20, bot = null, botOpts = {}, seed = 1, render = true } = {}) {
-  const { botFor } = await import(runtimeUrl);
+  const { botFor, defaultBot } = await import(runtimeUrl);
   const g = await openGame(dir, { seed, render });
   // game.json `bot`: the bot that plays this game well ("seek:sheep"), unless one is asked for
-  if (!bot) { const [name, tag] = String(g.game.manifest.bot ?? 'auto').split(':'); bot = name; if (tag) botOpts = { ...botOpts, tag }; }
+  // no bot named: the game's own (bot.js, else game.json `bot`, else auto)
+  if (bot && String(bot).includes(':')) { const [name, tag] = String(bot).split(':'); bot = name; botOpts = { ...botOpts, tag }; }
+  const player = bot ? botFor(bot, botOpts) : defaultBot(g.game);
+  const look = g.game.firstLook();
   const t0 = performance.now();
-  const stats = g.game.run(seconds, botFor(bot, botOpts));
+  const stats = g.game.run(seconds, player);
   const ms = performance.now() - t0;
   return {
     ...stats,
@@ -83,5 +91,6 @@ export async function playGame(dir, { seconds = 20, bot = null, botOpts = {}, se
     programs: g.gl ? g.gl.recording.programs : null,
     simSpeed: Math.round((seconds * 1000) / Math.max(ms, 0.001)),
     signals: g.signals.map(([c, l]) => `${c}: ${l}`).slice(-20),
+    look,
   };
 }

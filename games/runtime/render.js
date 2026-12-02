@@ -67,7 +67,9 @@ export class View {
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 1.1);
     this.sun = new THREE.DirectionalLight(0xffffff, 1.4);
     this.sun.position.set(8, 16, 6);
-    this.scene.add(this.hemi, this.sun);
+    // a lantern at the eye for first-person rigs: near walls lit, far ones fading, so a dim corridor reads
+    this.lamp = new THREE.PointLight(0xfff1d6, 0, 16, 1.2);
+    this.scene.add(this.hemi, this.sun, this.lamp);
     this.rig = { rig: 'follow', target: 'player', height: 12, distance: 10 };
     this.camPos = new THREE.Vector3(0, 10, 10);
     this.camLook = new THREE.Vector3();
@@ -100,6 +102,38 @@ export class View {
     o.scale.set(e.scale.x, e.scale.y, e.scale.z);
   }
 
+  /**
+   * What the camera sees, without drawing: rays through a grid over the view, each counted for
+   * the entity it hits first (see-through parts skipped) or 'sky'. Returns [[name, share], ...]
+   * largest first; nameOf(entityId) names an entity (its prefab).
+   */
+  composition(nameOf, cols = 32, rows = 18) {
+    this.scene.updateMatrixWorld(true);
+    this.camera.updateMatrixWorld(); this.camera.updateProjectionMatrix();
+    const ray = new THREE.Raycaster(), counts = new Map();
+    let centre = 0, centreNear = 0;
+    const solid = (h) => { const m = h.object.material; return !(m && m.transparent && (m.opacity ?? 1) < 0.3); };
+    const owner = (o) => { while (o && o.userData?.entity === undefined) o = o.parent; return o?.userData.entity; };
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      ray.setFromCamera({ x: ((i + 0.5) / cols) * 2 - 1, y: ((j + 0.5) / rows) * 2 - 1 }, this.camera);
+      const hit = ray.intersectObjects(this.scene.children, true).find(solid);
+      const name = hit ? nameOf(owner(hit.object)) ?? 'other' : 'sky';
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+      // the middle third of the view: what is straight ahead, and how close
+      if (Math.abs(i + 0.5 - cols / 2) < cols / 6 && Math.abs(j + 0.5 - rows / 2) < rows / 6) { centre++; if (hit && hit.distance < 3) centreNear++; }
+    }
+    const parts = [...counts].sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, Math.round((100 * n) / (cols * rows)) / 100]);
+    parts.blocked = centre ? centreNear / centre : 0;
+    return parts;
+  }
+
+  /** Is a point inside the camera's view (ignoring what is in front of it)? */
+  sees(p) {
+    this.camera.updateMatrixWorld(); this.camera.updateProjectionMatrix();
+    const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+    return f.containsPoint(new THREE.Vector3(p.x, p.y + 0.3, p.z));
+  }
+
   /** Camera rigs (game.json `camera`): follow, chase, fixed, orbit, side, iso, fps. */
   updateCamera(target, dt, t) {
     const r = this.rig;
@@ -122,7 +156,19 @@ export class View {
     this.camPos.lerp(want, k);
     this.camLook.lerp(look, k);
     this.camera.position.copy(this.camPos);
+    this.lamp.intensity = r.rig === 'fps' ? (r.lamp ?? 6) : 0;
+    if (r.rig === 'fps') this.lamp.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
+  }
+
+  /**
+   * A tall view (a phone held upright) keeps the width a 4:3 view would see, so the sides of
+   * the level stay on screen: a wider vertical field of view, up to 100°.
+   */
+  fit(aspect) {
+    const c = this.camera; this.baseFov ??= c.fov;
+    const fov = aspect >= 4 / 3 ? this.baseFov : Math.min(100, 2 * Math.atan(Math.tan((this.baseFov * Math.PI) / 360) * (4 / 3) / aspect) * 180 / Math.PI);
+    if (c.aspect !== aspect || c.fov !== fov) { c.aspect = aspect; c.fov = fov; c.updateProjectionMatrix(); }
   }
 
   /** Draw into the renderer, or into a viewport of a shared one (the wall, tiles). */
@@ -130,7 +176,7 @@ export class View {
     if (!this.renderer) return;
     if (viewport) {
       const { x, y, w, h } = viewport;
-      this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+      this.fit(w / h);
       this.renderer.setViewport(x, y, w, h); this.renderer.setScissor(x, y, w, h); this.renderer.setScissorTest(true);
     }
     this.renderer.render(this.scene, this.camera);

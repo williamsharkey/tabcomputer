@@ -59,7 +59,18 @@ export const bots = {
   },
 };
 
+/**
+ * The bot that plays this game when none is named: its own bot.js, else game.json `bot`
+ * ("seek:sheep"), else auto.
+ */
+export function defaultBot(game) {
+  if (game.botFn) return (g) => { try { g.botFn(g); } catch { /* a broken bot.js plays nothing */ } };
+  const [name, tag] = String(game.manifest.bot ?? 'auto').split(':');
+  return botFor(name, tag ? { tag } : {});
+}
+
 export function botFor(name = 'auto', opts = {}) {
+  if (name === 'game') return (g) => g.botFn?.(g);
   const make = bots[name];
   if (!make) throw new Error(`no bot "${name}" (${Object.keys(bots).join(', ')})`);
   return make(opts);

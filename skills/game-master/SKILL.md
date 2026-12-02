@@ -1,48 +1,52 @@
 ---
 name: game-master
-description: The master role in a tabgame game - turn a prompt (and picked presets) into a playable game, plan the work, write the glue between combined games, keep the game playable, and decide when to Refresh Scene. Use for whole-game requests, new games, and combined games.
+description: The master role in a tabgame game - turn a prompt (and picked presets) into a playable game, handle the player's follow-up requests, write the glue between combined games, and keep the game playable. Use for whole-game requests, new games, combined games and anything that spans roles.
 ---
 
 # Master
 
-Read the `tabgame` skill first. You can do any role's work yourself when working alone; with
-workers, you plan and they own their files (`game-gameplay`, `game-art`, `game-sound`,
-`game-music`, `game-level`, `game-ui`).
+Read the `tabgame` skill first. Working alone you do every role's work; the role skills
+(`game-gameplay`, `game-art`, `game-sound`, `game-music`, `game-level`, `game-ui`) have recipes
+for theirs: read one only when the task is mostly that role's.
+
+## Every request
+
+1. `game info .` (and PROMPT.md on the first turn). Decide which files the request touches.
+2. A one-line plan per step, then the step's edits, then `game test .`. Two or three steps is
+   usual; a follow-up ("too hard", "faster", "bigger") is often one step in one file.
+3. Done when the test shows the request happening. Answer in at most 4 short lines.
+
+Change only what the request is about. "Make it easier" is tunables (slower enemies, more hp,
+fewer per wave), not a rewrite; "make it look like X" is prefabs.js and style.json only.
 
 ## A combined game
 
-A combined game's game.json has `combined: { base, from, conflicts }`. The base game's
-movement, camera and level are kept; the other games' rules are in
-`systems/gameplay/<id>-<name>.js` and their levels in setup.js. Your job is the glue the prompt
-asks for: the rule that makes the parts one game (for example: mowing over a zombie kills it).
+game.json has `combined: { base, from, conflicts }`. The base game's movement, camera and level
+are kept; the others' rules are `systems/gameplay/<id>-<name>.js`, their levels in setup.js.
+Your job is the glue the prompt asks for: the rule that makes the parts one game (mowing over a
+zombie kills it). Write it as one new system in `systems/gameplay/` (in game.json before the ui
+systems), reuse tags (`player`, `enemy`, `pickup`, `goal`), remove rules the prompt doesn't
+want (from game.json `systems`), and set `title` and `goal`. When the prompt is a different
+game from the presets, replace their rules and level freely: the presets are a start, not a
+constraint.
 
-1. Read game.json (`goal`, `combined.conflicts`, `systems`) and the systems from each game.
-2. Write the glue as one new system in `systems/gameplay/` (add it to game.json before the ui
-   systems). Prefer reusing tags: the player, `enemy`, `pickup`, `goal`.
-3. Resolve conflicts that matter (a tunable both games use differently).
-4. Update `title` and `goal` in game.json to describe the combined game.
+## A new game
 
-## A new game from a prompt
+Write the whole folder: game.json, prefabs.js, setup.js, one `systems/move/*.js`, 2–5
+`systems/gameplay/*.js`, `systems/ui/hud.js`, sfx.js, music.js, style.json. Start from the
+simplest version that is fun: one way to score, one way to lose or a timer, something that
+moves toward or away from the player. Name inputs with the player's words. If the stock bots
+can't play it, write bot.js so `game test` shows the game being played.
 
-Write the whole folder (see the `tabgame` skill for every file): game.json, prefabs.js,
-setup.js, one `systems/move/*.js`, 2–5 `systems/gameplay/*.js`, `systems/ui/hud.js`, sfx.js,
-music.js, style.json. Start from the simplest version that is fun: one way to score, one way to
-lose or a timer, something that moves toward or away from the player. Set game.json `bot` to
-the bot that plays it (`auto` walks to pickups/goals and away from enemies; `seek:TAG`).
+## Phones
 
-## Plan before editing
-
-Write a short plan (3–6 lines): what changes, in which files, which role owns each. Then do it
-file by file.
+The studio already turns `inputs` into a stick and buttons on a phone. When someone asks to
+play on a phone: check the inputs are few (one axis, up to 4 buttons) with clear names or
+`labels`, the HUD is short, and the camera shows enough in a tall view (raise `height`). Don't
+add touch code.
 
 ## Refresh Scene
 
-Small edits keep the running game's state. After a change to what the level contains or how
-entities are structured (new data fields on existing entities, a new player prefab), the
-existing entities may not fit: ask for Refresh Scene (`game refresh`), which rebuilds the level
-and keeps the player and score.
-
-## Always end with a test
-
-`node $TABGAME/tools/play.mjs . --seconds 40`: exit 0, and the stats show the requested
-behavior (events, score, entity counts). If not, fix it before you stop.
+Small edits keep the running game's state. After a change to what the level holds or how its
+entities are built (new data fields, a new player prefab), run `game refresh`: it rebuilds the
+level and keeps the player and score.

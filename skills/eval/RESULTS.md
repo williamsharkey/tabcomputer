@@ -60,3 +60,43 @@ re-run on the same outputs (`--recheck`, tag round1-recheck). No model was re-ru
 | master-glue | master | mower + horde | the mower kills a zombie it drives over, +3 |
 | master-trample | master | plot + horde | a zombie destroys a crop; the HUD counts lost crops |
 | master-new, -plow, -rocks | master | empty folder | the new game loads, plays with its bot, makes progress, one movement system |
+
+## Scenarios (2026-12-01): ten studio sessions, 13 turns
+
+`run-scenarios.mjs` (docs/GAMESTUDIO.md "Scenarios"), one trial per round, Claude Code 2.1.316.
+Pass counts are after the harness fixes below were applied to every round's folders (regraded
+with no model). Cost is per turn (a resumed session reports its running total; subtracted).
+Context is every token the model read across all its calls.
+
+| Round | Model | Pass | Cost | Time | Model calls | Context | Reply |
+|---|---|---|---|---|---|---|---|
+| baseline: skills as shipped | Haiku 5.5 | 12/13 | $0.40 | 17.9 min | 367 | 10.0M | 1137 chars |
+| 1: game info, end screen, controls, one test command, habits | Haiku 5.5 | 13/13 | $0.28 | 14.7 min | 301 | 7.1M | 797 |
+| 2: unused tools dropped (−15% per call), reply by example | Haiku 5.5 | 12/13 | $0.31 | 16.0 min | 289 | 5.9M | 670 |
+| 3: start-view warnings in game test | Haiku 5.5 | 12/13 | $0.38 | 16.9 min | 302 | 8.3M | 710 |
+| 4: the end reason is the headline | Haiku 5.5 | 13/13* | $0.34 | 15.4 min | 283 | 5.9M | 607 |
+| 4, the five hardest turns | Sonnet 5.5 | 4/5 | $1.71 | 9.1 min | 162 | 3.4M | 757 |
+
+\* with the first-person lantern (runtime), which made round 4's dark maze readable; the agent's files are unchanged.
+
+The real failures, and what fixed them:
+- baseline lighthouse: no stock bot can aim a beam, so `game test` showed nothing happening → `bot.js`.
+- round 2 maze: the player started facing a wall → `game test` reports the start view and warns.
+- round 3 bricks: "GAME OVER" asked for, the game ended with "out of balls" → the skill says the reason is the headline.
+- round 4 maze: a near-black corridor → a lantern at the eye for `fps` cameras.
+
+Haiku 5.5 does every scenario; on the five hardest turns Sonnet 5.5 cost 7× as much ($1.71 vs
+about $0.25) for the same result (its one miss: the lighthouse's rules in a single system file).
+Follow-ups ("faster zombies", "on my phone", "too hard") cost 0.3–3¢ and take 9–15 s. Most of a
+round's cost and its variance is the two new-game builds (Mole Daddy, Lighthouse): 40–60% of it.
+
+Harness bugs found on the way (each made a check wrong, not a model): Node's module cache gave a
+second turn's check the first turn's code (`node.mjs` now opens fresh modules); four checks
+measured the wrong thing (zombie speed after a 60 s timer stopped them, a heartbeat compared
+with a bot that never got far, a door tested by standing in the exit, a sound named `lub`);
+`--dry` makes every check fail on the untouched folder first.
+
+Per-call context: Claude Code's own prompt and tools are about 17.7k tokens of the 20.8k a call
+reads before any game file (measured with a one-word reply); the game's CLAUDE.md and skill list
+are under 1k. So the levers are fewer calls (`game info` instead of reading every file, one
+test per step) and fewer tools, not shorter skills.

@@ -31,10 +31,7 @@ const CLAUDE_WORKING = /esc to interrupt/i;
 const CLAUDE_READY = /\? for shortcuts|^[\s│|]*❯[\s│|]*$/m;
 /** Full screen: the studio over the menu bar and dock (tabcomputer.com); "Desktop" shows the computer behind it */
 const FULL_CSS = '.sd-win.gs-full{position:fixed!important;inset:0!important;width:auto!important;height:auto!important;z-index:100001!important;border-radius:0!important;box-shadow:none!important}.sd-win.gs-full>.sd-titlebar,.sd-win.gs-full>.sd-resize{display:none!important}.sd-win.gs-full .sd-body{border-radius:0!important}';
-const ROLE_FILES: Record<string, string> = {
-  master: 'the whole game', gameplay: 'systems/move, systems/gameplay, tunables', art: 'prefabs.js, style.json', sound: 'sfx.js', music: 'music.js',
-  level: 'setup.js', ui: 'systems/ui', errors: 'fixes and signals.json filters', watcher: 'signals.json watches',
-};
+const ROLE_FILES = S.TEXTS.ROLE_FILES;
 /** Live Claude terminals at once: each is a few hundred MB */
 const maxAgents = () => (((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 8 ? 2 : 4);
 
@@ -136,6 +133,10 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
   });
   root.addEventListener('keyup', (e) => { const g = activeGame(); g?.input.down.delete(e.code); });
+  // mouse buttons are inputs too (game.json "mouse", "mouse2"), while playing
+  canvas.addEventListener('mousedown', (e) => { if (mode === 'play') activeGame()?.input.down.add(`Mouse${e.button}`); });
+  addEventListener('mouseup', (e) => { activeGame()?.input.down.delete(`Mouse${e.button}`); });
+  canvas.addEventListener('contextmenu', (e) => { if (mode === 'play') e.preventDefault(); });
   root.addEventListener('pointerdown', () => {
     if (!audio) { try { audio = new AudioContext(); } catch { /* no audio */ } }
     const g = activeGame(); if (g && audio && g.audio.ctx !== audio) g.audio.setContext(audio);
@@ -144,7 +145,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     if (stage.tiles.length < 2) return;
     const r = canvas.getBoundingClientRect();
     const i = stage.tileAt(e.clientX - r.left, e.clientY - r.top);
-    if (i >= 0 && i !== stage.active) { stage.tiles[stage.active]?.game.input.down.clear(); stage.active = i; placeTileBar(); }
+    if (i >= 0 && i !== stage.active) { stage.tiles[stage.active]?.game.input.down.clear(); stage.active = i; stage.tiles[i]?.game.input.clear(); placeTileBar(); }
   });
   canvas.addEventListener('click', () => {
     if (mode !== 'wall') return;
@@ -196,6 +197,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
   function clearStage() {
     for (const t of stage.tiles) t.game.audio.muted = true;
     stage.clear(); huds.innerHTML = ''; tilebar.innerHTML = ''; stage.active = 0; slotTitles = []; loadRun++;
+    if (session?.game.controls) { session.game.controls.dispose(); session.game.controls = null; }
   }
 
   // ── Wall ──
@@ -231,7 +233,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
       };
       try {
         const { game } = await S.TG.loadGame(io, { view: stage.makeView(), seed: slot + 1 });
-        const bot = S.TG.botFor(...(String(game.manifest.bot ?? 'auto').split(':').map((x, i) => (i ? { tag: x } : x)) as [string, any]));
+        const bot = S.TG.defaultBot(game);
         // the wall is to watch: a bot plays each game unless you hover it, and an ended game starts over after 3 s
         let endedAt = -1;
         game.opts.beforeStep = (g: any) => {
@@ -273,10 +275,10 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     root.dataset.startMs = String(ms);
     const want = prompt.value.trim().replace(/\s+/g, ' ');
     if (want) {
-      await fs.writeFile(`${dir}/PROMPT.md`, `# What the player asked for\n\n${want}\n\nStarted from the ${ids.join(' + ')} preset${ids.length > 1 ? 's, already combined in this folder' : ''}.\n`);
+      await fs.writeFile(`${dir}/PROMPT.md`, S.TEXTS.promptFile(want, ids));
       toggleOverlay(true);
       // send, not agent(role, first): opening the panel has already started the master agent
-      send('master', `Make this game: ${want} (also in PROMPT.md). It starts from the ${ids.join(' + ')} preset${ids.length > 1 ? 's, already combined here' : ''} and is running in the studio right now; each file you save updates it live. Read the game-master skill first, change the game step by step so it plays as asked, and test each step with game test .`);
+      send('master', S.TEXTS.goMessage(want, ids));
     }
     prompt.value = '';
   }
@@ -287,10 +289,18 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     if (session) S.closeSession(session);
     session = await S.openSession(fs, dir, stage, { audioCtx: audio, hudParent: undefined });
     stage.active = 0;
+    attachControls();
     $('.gs-title').textContent = session.game.manifest.title ?? dir;
     session.onSignal.add((c, l) => addSignal(c, l));
     showPicks();
     root.focus();
+  }
+
+  /** The game's controls over it (runtime controls.js): the keys card, touch sticks and buttons, Play again */
+  function attachControls() {
+    if (!session) return;
+    session.game.controls?.dispose();
+    session.game.controls = new S.TG.Controls(session.game, { document, parent: $('.gs-game') });
   }
 
   // ── Tiles ──
@@ -466,10 +476,10 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
       const tab = [...rolesBar.children].find((b) => b.textContent === role) as HTMLButtonElement;
       t = { pane, term, tab, used: Date.now(), queue: [], phase: 'starting', sentAt: 0, onward: new Set(), asked: false };
       terms.set(role, t);
-      const sys = `You are the ${role} agent of this tabgame game. Use the tabgame skill and the game-${role} skill. You own: ${ROLE_FILES[role]}. Test every change with: game test .`;
+      const sys = S.TEXTS.systemPrompt(role);
       term.startPane();
       // the first message waits in the queue (a sign-in on first use would swallow a prompt given on the command line)
-      term.injectInput(`claude --append-system-prompt ${JSON.stringify(sys)}\r`);
+      term.injectInput(`claude --append-system-prompt ${JSON.stringify(sys)} --disallowedTools ${S.TEXTS.UNUSED_TOOLS.join(' ')}\r`);
     }
     for (const [r, x] of terms) { x.pane.style.display = r === role ? 'block' : 'none'; x.tab.style.opacity = r === role ? '1' : '.85'; }
     if (firstPrompt) t.queue.push(firstPrompt.replace(/\s+/g, ' ').trim());
@@ -501,7 +511,7 @@ export function open(ctx: AppContext, args: Record<string, unknown> = {}): Deskt
     const b = (e.target as HTMLElement).closest('button'); if (!b) return;
     const m = b.dataset.mode;
     if (m === 'wall') return void showWall();
-    if (m === 'play') { if (session) { mode = 'play'; clearStage(); stage.add(session.game); stage.layout(); markMode(); showPicks(); } return; }
+    if (m === 'play') { if (session) { mode = 'play'; clearStage(); stage.add(session.game); stage.layout(); attachControls(); markMode(); showPicks(); } return; }
     if (m === 'tiles') return void showTiles();
     switch (b.dataset.act) {
       case 'refresh': if (session) { const r = session.game.refresh({ keep: ['player'] }); badge.textContent = `refreshed in ${r.ms} ms`; } break;

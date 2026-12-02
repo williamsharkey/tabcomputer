@@ -5,6 +5,7 @@
  *   game new [PRESET] [DIR]     a new game from a preset (default mower) in DIR (~/games/<preset>)
  *   game combine OUT A B [C..]  combine presets or folders: A is the base, the others add their rules
  *   game open [DIR]             run the game in DIR in a Game Studio window, live
+ *   game info [DIR]             the game in about 20 lines: inputs, tunables, systems and what each does, prefabs, level
  *   game test [DIR] [--seconds N] [--bot NAME]   play it headlessly and report (exit 0: no problems, no errors)
  *   game refresh [--keep player,...]             Refresh Scene in the open game
  *   game state | errors | signals | edits        what the open game is doing
@@ -20,7 +21,8 @@ const USAGE = `Usage: game [new|combine|open|test|refresh|state|errors|signals|e
   game new [PRESET] [DIR]      a new game from a preset (game new --list shows them)
   game combine OUT A B [C...]  combine presets or folders; A is the base
   game open [DIR]              run the game in DIR, live: saving a file updates it
-  game test [DIR] [--seconds N] [--bot auto|wander|idle|seek:TAG]
+  game info [DIR]              the game in about 20 lines (read this before the files)
+  game test [DIR] [--seconds N] [--bot auto|wander|idle|seek:TAG|game]
   game refresh [--keep player] rebuild the level, keeping the named tags and the score
   game state|errors|signals|edits, game shot [FILE], game pause|resume|step [N]
   game commit [-m MSG], game publish [NAME]
@@ -82,13 +84,19 @@ export const gameCmd: Command = {
       return 0;
     }
 
+    if (sub === 'info') {
+      const dir = resolve(ctx.cwd, a[0] ?? '.', home);
+      try { say(await S.infoOf(ctx.fs, dir)); return 0; } catch (e) { return fail(`could not load ${dir}: ${(e as Error)?.message ?? e}`, 2); }
+    }
+
     if (sub === 'test') {
       const seconds = Number(opt('seconds') ?? 20);
       const bot = opt('bot');
+      const json = flag('json');
       const dir = resolve(ctx.cwd, a[0] ?? '.', home);
       try {
         const r = await S.testGame(ctx.fs, dir, { seconds, bot });
-        say(r.text);
+        say(json ? JSON.stringify(r.result) : r.text);
         return r.ok ? 0 : 1;
       } catch (e) {
         return fail(`could not load ${dir}: ${(e as Error)?.message ?? e}`, 2);

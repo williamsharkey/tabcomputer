@@ -19,6 +19,17 @@ the eval that measures how cheap a model can be and still do each role's work.
 Each is a Claude Code skill (`SKILL.md` with `name` and `description`). In tabcomputer they
 are installed into a game's `.claude/skills/`; anywhere else, copy the folders there.
 
+## Scenarios
+
+```
+node skills/eval/run-scenarios.mjs [--model claude-haiku-5-5] [--only ID,...] [--tag NAME] [--no-look]
+node skills/eval/run-scenarios.mjs --dry --no-look   # checks only: every turn must fail on the untouched folder
+```
+
+Ten multi-turn sessions as people use the studio (docs/GAMESTUDIO.md "Scenarios"), with the
+studio's own texts and the browser checks of `games/tools/look.mjs`. Results go to
+`skills/eval/results/scenarios-<tag>.jsonl`; RESULTS.md has the rounds.
+
 ## The eval
 
 ```

@@ -8,7 +8,7 @@ export class Hud {
     if (doc && parent) {
       this.el = doc.createElement('div');
       this.el.className = 'tg-hud';
-      this.el.setAttribute('style', 'position:absolute;left:10px;top:8px;font:600 15px/1.4 system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;white-space:pre');
+      this.el.setAttribute('style', 'position:absolute;left:10px;right:10px;top:8px;font:600 15px/1.4 system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;white-space:pre-wrap;word-spacing:2px');
       parent.appendChild(this.el);
       this.msgEl = doc.createElement('div');
       this.msgEl.className = 'tg-msg';

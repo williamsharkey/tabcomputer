@@ -31,5 +31,5 @@ it doesn't repeat every frame).
 
 ## Check
 
-`node $TABGAME/tools/play.mjs . --seconds 40 --json`: the `signals` list has a
+`game test . --seconds 40 --json`: the `signals` list has a
 `watches: [watch ID] ...` line each time one fired. Pick thresholds the game really reaches.

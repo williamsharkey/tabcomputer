@@ -47,7 +47,9 @@ export function combine(base, others) {
       const m2 = /^systems\/(gameplay|ui)\/(.+)$/.exec(rel);
       if (!m2) continue; // its movement stays with it: one movement scheme per game
       const to = `systems/${m2[1]}/${id}-${m2[2]}`;
-      files[to] = `// From ${o.manifest.title ?? id} (${rel}).\n${o.files[rel]}`;
+      // the file's own first comment stays first (game info shows it), with where it came from
+      const said = o.files[rel].split('\n').find((l) => l.trim().startsWith('//'))?.trim().replace(/^\/\/\s*/, '');
+      files[to] = `// ${said ? `${said} ` : ''}(From ${o.manifest.title ?? id}, ${rel}.)\n${o.files[rel]}`;
       m.systems.push(to);
     }
     m.tags = [...new Set([...m.tags, ...(o.manifest.tags ?? [])])];

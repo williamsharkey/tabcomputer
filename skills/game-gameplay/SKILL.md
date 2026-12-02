@@ -15,7 +15,7 @@ You own `systems/move/*.js`, `systems/gameplay/*.js`, and in `game.json` the `tu
 2. Every new number goes in `tunables` (and the system reads `g.tune.name`).
 3. A new system file must be added to `systems` in game.json, before `systems/ui/`.
 4. A new button needs an `inputs` entry: `"dash": "shift"`.
-5. Run `node $TABGAME/tools/play.mjs . --seconds 30`. Exit 0 and the numbers must show your
+5. Run `game test . --seconds 30`. Exit 0 and the numbers must show your
    change working (score, events, entity counts). If not, fix and run again.
 
 ## Recipes (adapt names and tunables)
@@ -80,7 +80,7 @@ Speed up over time: `const speed = g.tune.enemySpeed * (1 + g.t / 60);`
 
 ## Checks before you stop
 
-- play.mjs exits 0, and the stats show the new rule happening (an event count, a score change).
+- game test exits 0, and the stats show the new rule happening (an event count, a score change).
 - No system throws when `g.player` is null or after `g.end(...)`.
 - You didn't touch prefabs.js, style.json, sfx.js or music.js unless the task asked (other
   roles own them). If your rule needs a new sound name, use it with `g.sfx('name')` and add a

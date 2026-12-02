@@ -53,5 +53,5 @@ Stripes or patterns: several thin parts side by side in alternating colors.
 1. Read prefabs.js and style.json.
 2. Change only the prefabs or palette entries the task is about. Keep tags, radius and data
    (gameplay reads them) unless the size changed.
-3. Run `node $TABGAME/tools/play.mjs . --seconds 10`. Exit 0; the render line shows meshes and
+3. Run `game test . --seconds 10`. Exit 0; the render line shows meshes and
    triangles. Keep triangles under 50,000.

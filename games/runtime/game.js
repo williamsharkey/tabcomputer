@@ -13,7 +13,8 @@ const STEP = 1 / 60;
 export class Game {
   /**
    * manifest: game.json; modules: { prefabs, setup, systems: [[path, fn]], sfx, music, style }
-   * opts: { view (render.js View) | null, document, hudParent, audioCtx, seed, send (signals out), now }
+   * opts: { view (render.js View) | null, document, hudParent, audioCtx, seed, send (signals out), now,
+   *         store: { load() → JSON string | null, save(json) } for g.saved (a browser: localStorage) }
    */
   constructor(manifest, modules, opts = {}) {
     this.manifest = manifest;
@@ -42,10 +43,15 @@ export class Game {
     this.signals = new Signals({ send: opts.send ?? (() => {}), now: () => this.t, intervals: opts.intervals });
     this.tune = { ...(manifest.tunables ?? {}) };
     this.state = JSON.parse(JSON.stringify(manifest.state ?? {}));
+    /** Kept across restarts and (with a store) reloads: best scores, unlocked levels. Plain JSON values. */
+    this.saved = (() => { try { return JSON.parse(opts.store?.load() ?? '{}') ?? {}; } catch { return {}; } })();
+    this.savedJson = JSON.stringify(this.saved);
     this.events = {};
     this.handlers = new Map();
     this.systems = [];        // { path, name, fn, prev, throws: [] , quarantined }
     this.setup = modules.setup ?? (() => {});
+    /** bot.js: the game's own bot (g) => sets inputs, if it has one */
+    this.botFn = modules.bot ?? null;
     this.over = null;
     this.travel = 0;
     this.edits = [];          // what each hot update cost (the edit badge)
@@ -93,7 +99,27 @@ export class Game {
   on(name, fn) { if (!this.handlers.has(name)) this.handlers.set(name, []); this.handlers.get(name).push(fn); }
   sfx(name, opts) { return this.audio.play(name, opts); }
   log(msg) { this.signals.report({ kind: 'warning', level: 'info', message: String(msg) }); }
-  end(reason = 'over') { if (!this.over) { this.over = reason; this.state.over = reason; this.emit('over', reason); this.hud.message(`${String(reason).toUpperCase()}\npress R to restart`, 9999, this.t); } }
+  /** g.saved to the store when it changed (every half second, and when the game ends) */
+  persist() { const j = JSON.stringify(this.saved); if (j !== this.savedJson) { this.savedJson = j; try { this.opts.store?.save(j); } catch { /* full or private */ } } }
+  /**
+   * Game over: the end screen says the reason, the score and the best score (kept in
+   * g.saved.best), and R or Play again starts over. Games call this; they draw no end screen.
+   */
+  end(reason = 'over') {
+    if (this.over) return;
+    this.over = reason; this.state.over = reason;
+    const score = typeof this.state.score === 'number' ? Math.round(this.state.score * 100) / 100 : null;
+    let line = '';
+    if (score !== null) {
+      const best = this.saved.best;
+      const record = typeof best !== 'number' || score > best;
+      if (record) this.saved.best = score;
+      line = `score ${score}${record && score > 0 ? ' · a new best!' : ` · best ${this.saved.best}`}\n`;
+    }
+    this.persist();
+    this.emit('over', reason);
+    this.hud.message(`${String(reason).toUpperCase()}\n${line}press R to play again`, 9999, this.t);
+  }
   /** Start over: the level from setup, the state from game.json (R after the game ends). */
   restart() { this.hud.messages = []; this.t = 0; return this.refresh({ keep: [], state: false }); }
 
@@ -130,6 +156,7 @@ export class Game {
       }
     }
     const p1 = this.player?.pos;
+    if (this.frame % 30 === 0) this.persist();
     if (p0 && p1) this.travel += p1.dist2d(p0);
     this.audio.tick();
     this.signals.step();
@@ -240,13 +267,37 @@ export class Game {
     if (snap.camera && this.view) this.view.camPos.set(...snap.camera);
   }
 
+  /**
+   * What a player sees at the start (game test prints it): the view's make-up, and warnings for
+   * a start a person would find broken: facing a wall, the player out of view, only sky.
+   */
+  firstLook() {
+    if (!this.view) return null;
+    for (const e of this.world.entities.values()) this.view.sync(e);
+    const rig = this.view.rig;
+    this.view.updateCamera(rig.target ? this.world.first(rig.target) : null, 10, this.t);
+    const byId = new Map([...this.world.entities.values()].map((e) => [e.id, e]));
+    const parts = this.view.composition((id) => byId.get(id)?.prefab);
+    const warnings = [];
+    const [top, share] = parts[0] ?? [];
+    const topTags = this.prefabs[top]?.tags ?? [];
+    void topTags;
+    if (parts.blocked >= 0.8) warnings.push(`something is right in front of the camera at the start (${top} ${Math.round(share * 100)}% of the view): the player faces a wall, or the camera is inside something (turn the player in setup.js or move the camera)`);
+    // only for a camera looking out (from straight above, the background is the floor: a sea, a night)
+    const lookingDown = -this.view.camera.matrixWorld.elements[9] < -0.7;
+    if (top === 'sky' && share >= 0.85 && !lookingDown) warnings.push('the start view is almost all sky: the camera misses the level');
+    const p = this.player;
+    if (p && !['fps'].includes(rig.rig) && !this.view.sees(p.pos)) warnings.push('the player is not in view at the start (camera height, distance or target)');
+    return { parts, warnings };
+  }
+
   /** What tests, bots, `game state` and the tile badges read. */
   stats() {
     const byPrefab = {};
     for (const e of this.world.entities.values()) byPrefab[e.prefab] = (byPrefab[e.prefab] ?? 0) + 1;
     return {
       id: this.manifest.id, t: Math.round(this.t * 100) / 100, frames: this.frame,
-      state: JSON.parse(JSON.stringify(this.state)), over: this.over, entities: byPrefab,
+      state: JSON.parse(JSON.stringify(this.state)), saved: JSON.parse(JSON.stringify(this.saved)), over: this.over, entities: byPrefab,
       events: { ...this.events }, sfx: { ...this.audio.plays }, travel: Math.round(this.travel * 10) / 10,
       player: this.player ? this.player.pos.toArray().map((n) => Math.round(n * 100) / 100) : null,
       errors: [...this.signals.groups.values()].filter((g) => g.kind === 'error').map((g) => ({ count: g.count, message: g.example, where: g.frames[0] ?? g.source })),

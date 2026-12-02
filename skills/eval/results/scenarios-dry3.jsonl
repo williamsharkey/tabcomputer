@@ -1,0 +1,1 @@
+{"tag":"dry3","model":"claude-haiku-5-5","scenario":"key-maze","turn":1,"pass":false,"check":{"pass":false,"detail":"keys 2, exit true, walls 54"},"test":{"ok":true,"problems":[],"errors":[]},"browser":null,"cost":0,"seconds":0,"turns":0,"tokens":{"in":0,"cacheWrite":0,"cacheRead":0,"out":0},"files":14,"error":null,"reply":""}

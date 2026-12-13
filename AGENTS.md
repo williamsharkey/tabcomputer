@@ -4,7 +4,7 @@ Instructions for coding agents (and people) working on this repository. [CLAUDE.
 
 ## What tabcomputer is
 
-tabcomputer is a computer that lives in a browser tab: a desktop with windows and a dock, a Unix kernel written in TypeScript for the page, and real Linux programs. WebAssembly (WASI/WASIX) programs and unmodified x86-64 ELF binaries (Debian's own, in the Blink emulator compiled to wasm) run as kernel processes; guest sockets reach the internet through a WebSocket-to-TCP relay in `server.mjs`. Production is https://tabcomputer.com.
+tabcomputer is a computer that lives in a browser tab: a desktop with windows and a dock, a Unix kernel written in TypeScript for the page, and real Linux programs. WebAssembly (WASI/WASIX) programs and unmodified x86-64 ELF binaries (Debian's own, in the Blink emulator compiled to wasm) run as kernel processes; guest sockets reach the internet through a WebSocket-to-TCP relay in `server.mjs`. Production is https://tabcomputer.com (the desktop); Game Studio opens at https://game.tabcomputer.com. desktop.tabcomputer.com remains available for existing browser files and sessions.
 
 Prioritize changes that make it behave more like a real machine: kernel, shell, filesystem, packages and Debian, networking, the x86 engine, GUI apps, the desktop, and coding agents running inside it.
 

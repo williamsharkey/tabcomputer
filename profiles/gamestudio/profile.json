@@ -2,10 +2,9 @@
   "id": "gamestudio",
   "name": "tabcomputer",
   "hostname": "tabcomputer",
-  "description": "tabcomputer.com: the Game Studio (three.js games with AI agents, live) in front of the whole computer. The desktop on its own is the tabcomputer profile at os.tabcomputer.com.",
+  "description": "game.tabcomputer.com: Game Studio (three.js games with AI agents, live) in front of the whole computer. tabcomputer.com opens the desktop.",
   "hosts": [
-    "tabcomputer.com",
-    "www.tabcomputer.com"
+    "game.tabcomputer.com"
   ],
   "default": false,
   "ui": "desktop",
@@ -17,7 +16,7 @@
   "welcome": false,
   "brand": {
     "name": "tabcomputer",
-    "domain": "tabcomputer.com",
+    "domain": "game.tabcomputer.com",
     "tagline": "make three.js games with AI agents, in your browser tab",
     "description": "Make three.js games with Claude in a browser tab: pick presets, describe the game, and play it while agents edit it live. A whole computer underneath: a real shell, Debian packages, your files.",
     "favicon": "/tabcomputer-favicon.svg",

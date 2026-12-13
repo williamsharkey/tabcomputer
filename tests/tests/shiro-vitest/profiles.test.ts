@@ -21,7 +21,7 @@ if (!(globalThis as any).localStorage) {
 }
 
 const loc = (search: string, hostname: string) => ({ search, hostname });
-const HOSTS = ['shiro.computer', 'music.shiro.computer', 'tabcomputer.com', 'www.tabcomputer.com', 'x.tabcomputer.com', 'localhost', 'unix.computer', 'shiro.computer.evil.com', ''];
+const HOSTS = ['shiro.computer', 'music.shiro.computer', 'tabcomputer.com', 'www.tabcomputer.com', 'x.tabcomputer.com', 'desktop.tabcomputer.com', 'game.tabcomputer.com', 'gamefeed.tabcomputer.com', 'localhost', 'unix.computer', 'shiro.computer.evil.com', ''];
 
 /** A copy of a profile with some shims changed, made active. */
 function withShims(shims: Partial<Profile['shims']>): Profile {
@@ -35,15 +35,15 @@ beforeEach(() => { localStorage.removeItem(PROFILE_KEY); localStorage.removeItem
 afterEach(() => { setActiveProfile(null); vi.unstubAllGlobals(); });
 
 describe('profile selection', () => {
-  it('picks by host: shiro.computer is shiro, tabcomputer.com and www the Game Studio, every other host tabcomputer', () => {
+  it('picks by host: shiro.computer is shiro, tabcomputer.com and www the desktop, game.tabcomputer.com Game Studio', () => {
     const ids = HOSTS.map((h) => selectProfile(loc('', h)).id);
-    expect(ids).toEqual(['shiro', 'shiro', 'gamestudio', 'gamestudio', 'tabcomputer', 'tabcomputer', 'tabcomputer', 'tabcomputer', 'tabcomputer']);
+    expect(ids).toEqual(['shiro', 'shiro', 'tabcomputer', 'tabcomputer', 'tabcomputer', 'tabcomputer', 'gamestudio', 'gamefeed', 'tabcomputer', 'tabcomputer', 'tabcomputer', 'tabcomputer']);
   });
 
   it('?profile= overrides and is remembered; an empty or unknown one forgets', () => {
     expect(selectProfile(loc('?profile=shiro', 'tabcomputer.com')).id).toBe('shiro');
     expect(selectProfile(loc('', 'tabcomputer.com')).id).toBe('shiro');
-    expect(selectProfile(loc('?profile=', 'tabcomputer.com')).id).toBe('gamestudio');
+    expect(selectProfile(loc('?profile=', 'tabcomputer.com')).id).toBe('tabcomputer');
     expect(selectProfile(loc('?profile=', 'os.tabcomputer.com')).id).toBe('tabcomputer');
     expect(selectProfile(loc('?profile=nope', 'shiro.computer')).id).toBe('shiro');
     expect(localStorage.getItem(PROFILE_KEY)).toBe(null);

@@ -395,7 +395,7 @@ export function brandAppShell(html, host, brand = profileFor(host)?.brand, profi
   // The brand's mark, centered while the app loads (inline: no extra request).
   // main.ts removes #boot-mark once the terminal exists.
   const mark = brand.favicon && bootMark(brand.favicon);
-  // A profile that opens one app full screen (tabcomputer.com, gamefeed.tabcomputer.com) paints that app
+  // A profile that opens one app full screen (game.tabcomputer.com, gamefeed.tabcomputer.com) paints that app
   // from the first frame: its colors and bars, over the desktop while it boots; the desktop removes it
   // once the app's window covers the page (src/desktop/index.ts), so the OS never shows on the way
   const shell = profile?.start?.full ? startShell(profile.start.app, mark) : '';

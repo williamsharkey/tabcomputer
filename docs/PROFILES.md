@@ -9,10 +9,12 @@ One engine, two products:
   and native programs.
 
 Two more ride on tabcomputer's engine and desktop, each opening one app full screen:
-**gamestudio** (tabcomputer.com: the Game Studio, docs/GAMESTUDIO.md) and **gamefeed**
+**gamestudio** (game.tabcomputer.com: the Game Studio, docs/GAMESTUDIO.md) and **gamefeed**
 (gamefeed.tabcomputer.com: Game Feed, docs/GAMEFEED.md). A host goes to the first profile that
 names it, so gamefeed is listed before tabcomputer's `*.tabcomputer.com` in `src/profile.ts`
 (server.mjs reads `profiles/` in name order, which agrees).
+
+The desktop also remains at desktop.tabcomputer.com and os.tabcomputer.com. Each origin keeps its own browser files and sign-ins; changing a host’s default profile does not transfer data between origins.
 
 A **profile** is data, in `profiles/<id>/`:
 

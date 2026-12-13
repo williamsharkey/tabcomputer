@@ -96,9 +96,9 @@ Loading doesn't jank: the stage reserves every spot first (`Stage.reserve`), the
 in parallel, games are built one per frame with their shaders compiled off the frame
 (`compileAsync`), and each takes its own spot; a spot still loading shows its game's name.
 
-tabcomputer.com opens the studio full screen over the desktop (the gamestudio profile's
+game.tabcomputer.com opens the studio full screen over the desktop (the gamestudio profile's
 `start.full`); **Desktop** leaves full screen, showing the desktop behind it, and **Full screen**
-goes back. os.tabcomputer.com is the desktop on its own.
+goes back. tabcomputer.com is the desktop on its own (also at desktop.tabcomputer.com and os.tabcomputer.com).
 
 Combining (`games/runtime/combine.js`) needs no model: the base's movement, camera, level and
 HUD; the others' gameplay and HUD systems (renamed `<id>-<name>.js`), prefabs (not a second

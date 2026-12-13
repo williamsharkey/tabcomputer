@@ -46,6 +46,19 @@ describe('import.meta.url in a bundle (#47)', () => {
     expect(rewriteImportMetaUrl('const x = 1;', 'k')).toBe('const x = 1;');
   });
 
+  it('leaves quoted source and comments intact, including template text (#176)', () => {
+    const source = [
+      'const quoted = "x(import.meta.url)";',
+      "const single = 'new URL(\"./x\", import.meta.url)';",
+      '// import.meta.url',
+      '/* new URL("./x", import.meta.url) */',
+      'const regex = /import.meta.url/;',
+      'const template = `import.meta.url ${import.meta.url}`;',
+    ].join('\n');
+    const out = rewriteImportMetaUrl(source, 'src/example.ts');
+    expect(out).toBe(source.replace('${import.meta.url}', '${__tcUrl("src/example.ts")}'));
+  });
+
   it("the helper takes the page's registered URLs, else resolves against the live module's URL", () => {
     const __tcUrl = new Function(`${META_URL_HELPER}return __tcUrl;`)() as (k: string, lit?: string) => string;
     g.__tabcomputerLiveUrls = new Map([

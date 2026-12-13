@@ -15,6 +15,7 @@ import type * as esbuild from 'esbuild-wasm';
 import { liveLoaders, liveModules, NOT_LIVE, type LiveLoaders, type LiveMap } from './live';
 import { carryState } from './state';
 import { quietDuring } from './swap';
+import { codeMask } from '../commands/jseval/module-transform';
 
 export interface HotswapFs {
   /** A file's text; throws if it doesn't exist or is a directory */
@@ -80,9 +81,16 @@ export const META_URL_HELPER =
 export function rewriteImportMetaUrl(code: string, key: string): string {
   if (!code.includes('import.meta.url')) return code;
   const k = JSON.stringify(key);
-  return code
-    .replace(/\bnew\s+URL\(\s*(['"])([^'"\n]+)\1\s*,\s*import\.meta\.url\s*\)/g, (_m, _q, lit) => `new URL(__tcUrl(${k}, ${JSON.stringify(lit)}))`)
-    .replace(/\bimport\.meta\.url\b/g, `__tcUrl(${k})`);
+  const mask = codeMask(code);
+  const urls = code.replace(/\bnew\s+URL\(\s*(['"])([^'"\n]+)\1\s*,\s*import\.meta\.url\s*\)/g,
+    (match, _q, lit, offset) => mask[offset] ? `new URL(__tcUrl(${k}, ${JSON.stringify(lit)}))` : match);
+  return replaceMetaUrl(urls, `__tcUrl(${k})`);
+}
+
+/** Keep quoted source, comments, regexes and template text intact (#176). */
+function replaceMetaUrl(code: string, replacement: string): string {
+  const mask = codeMask(code);
+  return code.replace(/\bimport\.meta\.url\b/g, (match, offset) => mask[offset] ? replacement : match);
 }
 
 const EXTS = ['', '.ts', '.tsx', '.js', '.mjs', '/index.ts', '/index.js'];
@@ -243,7 +251,7 @@ async function bundle(fs: HotswapFs, opts: BuildOptions, testFile: string | null
         // The tests' own files (src/ is built as for the page): import.meta.url is the file's, as under
         // node (new URL('./fixtures/x', import.meta.url)), and they get node's Buffer and process globals
         const testOwn = testPath && loader !== 'json' && !p.startsWith(`${root}/src/`);
-        if (testOwn) contents = contents.replace(/\bimport\.meta\.url\b/g, JSON.stringify(`file://${p}`));
+        if (testOwn) contents = replaceMetaUrl(contents, JSON.stringify(`file://${p}`));
         if (testOwn) {
           for (const g of NODE_GLOBALS) {
             if (new RegExp(`\\b${g}\\b`).test(contents) &&

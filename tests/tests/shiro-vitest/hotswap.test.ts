@@ -842,6 +842,8 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import * as path from 'node:path';
 it('fixtures', async () => {
+  const banner = \"x(import.meta.url)\";
+  expect(banner).toBe('x(import.meta.url)');
   const here = path.dirname(fileURLToPath(import.meta.url));
   expect(here).toBe('/co/tests');
   expect(here).toBe(__dirname);

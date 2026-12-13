@@ -10,6 +10,7 @@
  *   page eval "code"             Eval JS in the iframe context
  *   page title                   Get document.title
  *   page wait #selector [ms]     Wait for element to appear (default 3000ms)
+ *   page shot [file.png] [#sel]  PNG of the preview (src/commands/page-shot.ts)
  *
  * Port targeting (when multiple servers are open):
  *   page :8080 click #btn        Target a specific port
@@ -33,6 +34,9 @@ Actions:
   eval <code>               Run JavaScript in the app's window
   title                     document.title
   wait <selector> [ms]      Wait for an element to appear (default 3000 ms)
+  shot [file.png] [selector] [--full] [--scale N] [--allow-blank]
+                            A PNG of what the preview shows (default /tmp/page-PORT.png):
+                            the viewport, the whole page (--full) or one element
 
 :port picks the server window when more than one is open (page :8080 click #btn).
 `;
@@ -189,6 +193,49 @@ export const pageCmd: Command = {
       }
       ctx.stderr += `timeout: ${selector} not found after ${timeout}ms\n`;
       return 1;
+    }
+
+    // shot: a PNG of the preview (page-shot.ts), never a blank success
+    if (action === 'shot') {
+      let file = '';
+      let sel = '';
+      const opts: { full?: boolean; scale?: number; allowBlank?: boolean; target?: Element | null } = {};
+      const rest = raw.slice(1);
+      for (let i = 0; i < rest.length; i++) {
+        const a = rest[i];
+        if (a === '--full') opts.full = true;
+        else if (a === '--allow-blank') opts.allowBlank = true;
+        else if (a === '--scale' || a.startsWith('--scale=')) {
+          const v = a.includes('=') ? a.slice(8) : rest[++i];
+          const n = Number(v);
+          if (!v || !(n > 0)) { ctx.stderr += 'page shot: --scale needs a number above 0\n'; return 2; }
+          opts.scale = n;
+        } else if (a.startsWith('--')) { ctx.stderr += `page shot: unknown option ${a}\n`; return 2; }
+        else if (!file && /\.png$/i.test(a)) file = a;
+        else if (!sel) sel = a;
+        else { ctx.stderr += `page shot: unexpected argument ${a}\n`; return 2; }
+      }
+      const f = await loadedFrame(port);
+      if ('error' in f) return frameError(ctx, port, f.error);
+      if (sel) {
+        let el: Element | null = null;
+        try { el = f.doc.querySelector(sel); } catch { ctx.stderr += `page shot: not a CSS selector: ${sel}\n`; return 2; }
+        if (!el) { ctx.stderr += `element not found: ${sel}\n`; return 1; }
+        opts.target = el;
+      }
+      const shownPort = port ?? (parseInt(f.iframe.getAttribute('data-virtual-port') || '', 10) || 'preview');
+      const out = ctx.fs.resolvePath(file || `/tmp/page-${shownPort}.png`, ctx.cwd);
+      const { capturePreview, ShotError } = await import('./page-shot');
+      try {
+        const r = await capturePreview(f.iframe, opts);
+        await ctx.fs.writeFile(out, r.png);
+        for (const w of r.warnings) ctx.stderr += `page shot: ${w}\n`;
+        ctx.stdout += `${out} ${r.width}x${r.height} ${r.png.length} bytes\n`;
+        return 0;
+      } catch (e: any) {
+        ctx.stderr += `page shot: ${e instanceof ShotError ? e.message : `failed: ${e?.message || e}`}\n`;
+        return 1;
+      }
     }
 
     const validActions = ['click', 'input', 'text', 'html', 'attr'];

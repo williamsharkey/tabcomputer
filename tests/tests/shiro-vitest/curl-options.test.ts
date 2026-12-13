@@ -124,3 +124,12 @@ describe('formatWriteOut', () => {
     expect(formatWriteOut('%{nonsense}x', v)).toBe('x');
   });
 });
+
+describe('curl --help', () => {
+  it('prints usage and exits 0', async () => {
+    const { shell } = await createTestShell();
+    const r = await run(shell, 'curl --help');
+    expect(r.exitCode).toBe(0);
+    expect(r.output).toContain('Usage: curl');
+  });
+});

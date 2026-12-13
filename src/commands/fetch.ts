@@ -168,6 +168,28 @@ export const fetchCmd: Command = {
     };
 
     const args = ctx.args;
+    if (args.includes('--help') || args.includes('-h')) {
+      ctx.stdout = 'Usage: curl [options...] <url>\n' +
+        ' -d, --data <data>          HTTP POST data (--data-raw, --data-binary, --data-urlencode)\n' +
+        '     --json <data>          HTTP POST JSON\n' +
+        ' -f, --fail                 Fail fast with no output on HTTP errors\n' +
+        ' -G, --get                  Put the post data in the URL and use GET\n' +
+        ' -H, --header <header>      Pass custom header(s) to server\n' +
+        ' -i, --include              Include response headers in output\n' +
+        ' -I, --head                 Show document info only\n' +
+        ' -L, --location             Follow redirects (always on: the page\'s fetch follows them)\n' +
+        ' -m, --max-time <seconds>   Maximum time allowed for transfer\n' +
+        ' -o, --output <file>        Write to file instead of stdout\n' +
+        ' -O, --remote-name          Write output to a file named as the remote file\n' +
+        ' -s, --silent               Silent mode\n' +
+        ' -S, --show-error           Show error even when -s is used\n' +
+        ' -u, --user <user:password> Server user and password\n' +
+        ' -A, --user-agent <name>    Send User-Agent <name> to server\n' +
+        ' -v, --verbose              Show the request and response headers\n' +
+        ' -w, --write-out <format>   Output FORMAT after completion (%{http_code}, ...)\n' +
+        ' -X, --request <method>     Specify request method to use\n';
+      return 0;
+    }
     for (let i = 0; i < args.length; i++) {
       const arg = args[i];
       if (arg.startsWith('--') && arg.length > 2) {

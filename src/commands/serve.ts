@@ -608,7 +608,7 @@ async function fetchFromServer(ctx: CommandContext, port: number, path: string):
 
 const SERVE_USAGE = `serve [options] [directory]
   serve <directory> [port]    Serve static files from directory (default port: 8080)
-  serve stop <port>           Stop server on port
+  serve stop <port> [--keep-window]  Stop server on port (and close its Preview window)
   serve list                  List active servers
   serve open <port> [path]    Open server content in iframe
   serve unsplit               Close split pane
@@ -647,11 +647,13 @@ export const serveCmd: Command = {
 
     // serve stop <port>
     if (args[0] === 'stop') {
-      if (args.length < 2) {
+      const keep = args.includes('--keep-window');
+      const portArg = args.slice(1).find(a => a !== '--keep-window');
+      if (!portArg) {
         ctx.stderr = 'serve stop: missing port number\n';
         return 1;
       }
-      return stopServer(ctx, parseInt(args[1]));
+      return stopServer(ctx, parseInt(portArg), keep);
     }
 
     // serve unsplit
@@ -749,7 +751,11 @@ function listServers(ctx: CommandContext): number {
   return 0;
 }
 
-function stopServer(ctx: CommandContext, port: number): number {
+function stopServer(ctx: CommandContext, port: number, keepWindow = false): number {
+  // An explicit stop closes the port's Preview window too (#177); a server that stops by
+  // itself (a dev server restarting) keeps it, waiting to reload. --keep-window keeps it here too.
+  if (!keepWindow) previewUI()?.close?.(port);
+
   // Close split pane if showing this port
   const split = getActiveSplit();
   if (split && split.port === port) {

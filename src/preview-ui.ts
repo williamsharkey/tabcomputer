@@ -12,6 +12,8 @@ export interface PreviewUI {
   open(port: number, path?: string, title?: string): Promise<void> | void;
   /** A server started listening: offer to open it (not a pop-up) */
   listening(port: number, title?: string): void;
+  /** `serve stop`: close the port's Preview window, if one is open (a server that stops by itself keeps it) */
+  close?(port: number): void;
 }
 
 let ui: PreviewUI | null = null;

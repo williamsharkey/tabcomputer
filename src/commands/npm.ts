@@ -672,6 +672,30 @@ async function npmInstallGlobal(
 }
 
 async function npmList(ctx: CommandContext): Promise<number> {
+  if (ctx.args.includes('-g') || ctx.args.includes('--global')) {
+    const base = '/usr/local/lib';
+    const modules = `${base}/node_modules`;
+    const packages: { name: string; version: string }[] = [];
+    for (const entry of (await ctx.fs.readdir(modules).catch(() => [] as string[])).sort()) {
+      if (entry.startsWith('.')) continue;
+      const names = entry.startsWith('@')
+        ? (await ctx.fs.readdir(`${modules}/${entry}`).catch(() => [] as string[])).sort().map(name => `${entry}/${name}`)
+        : [entry];
+      for (const name of names) {
+        try {
+          const pkg = JSON.parse(await ctx.fs.readFile(`${modules}/${name}/package.json`, 'utf8') as string);
+          packages.push({ name, version: pkg.version ?? 'unknown' });
+        } catch { /* Ignore incomplete installs and non-package files. */ }
+      }
+    }
+    ctx.stdout += `${base}\n`;
+    if (!packages.length) ctx.stdout += '└── (empty)\n';
+    for (let i = 0; i < packages.length; i++) {
+      const pkg = packages[i];
+      ctx.stdout += `${i === packages.length - 1 ? '└' : '├'}── ${pkg.name}@${pkg.version}\n`;
+    }
+    return 0;
+  }
   const pkgPath = ctx.fs.resolvePath('package.json', ctx.cwd);
 
   let pkg: PackageJson;

@@ -214,7 +214,9 @@ export async function buildTree(wanted: Wanted[], fetchMeta: (name: string) => P
       for (let i = chain.length - 1; i > 0; i--) {
         at = chain[i];
         let shadows = false;
-        for (const d of subtree(at)) {
+        // The candidate itself may already use an ancestor's dependency.
+        // Nesting another version here would shadow that edge too (#179).
+        for (const d of [at, ...subtree(at)]) {
           const r = d.resolved.get(name);
           if (r && !isUnder(r, at)) { shadows = true; break; }
         }

@@ -13,7 +13,7 @@ export interface PreviewUI {
   /** A server started listening: offer to open it (not a pop-up) */
   listening(port: number, title?: string): void;
   /** `serve stop`: close the port's Preview window, if one is open (a server that stops by itself keeps it) */
-  close?(port: number): void;
+  close?(port: number): Promise<void> | void;
 }
 
 let ui: PreviewUI | null = null;

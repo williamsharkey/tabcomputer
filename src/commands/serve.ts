@@ -751,20 +751,20 @@ function listServers(ctx: CommandContext): number {
   return 0;
 }
 
-function stopServer(ctx: CommandContext, port: number, keepWindow = false): number {
+async function stopServer(ctx: CommandContext, port: number, keepWindow = false): Promise<number> {
   // An explicit stop closes the port's Preview window too (#177); a server that stops by
   // itself (a dev server restarting) keeps it, waiting to reload. --keep-window keeps it here too.
-  if (!keepWindow) previewUI()?.close?.(port);
+  if (!keepWindow) await previewUI()?.close?.(port);
 
   // Close split pane if showing this port
   const split = getActiveSplit();
-  if (split && split.port === port) {
+  if (!keepWindow && split && split.port === port) {
     closeSplitView();
   }
 
   // Close server window if exists
   const serverWindow = findServerWindow(port);
-  if (serverWindow) {
+  if (!keepWindow && serverWindow) {
     serverWindow.close();
   }
 

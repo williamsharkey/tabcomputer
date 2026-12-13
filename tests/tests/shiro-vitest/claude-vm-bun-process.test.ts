@@ -37,7 +37,14 @@ describe('Bun.which and Bun.sleepSync', () => {
     expect(Bun.which('nonexistent-cmd')).toBe(null);
     expect(Bun.which('sh', { PATH: '/nowhere' })).toBe(null);
     expect(Bun.which('/bin/sh')).toBe('/bin/sh');
-    expect(Bun.which('ls', { PATH: '/usr/bin:/bin' })).toBe('/usr/bin/ls');
+    // macOS keeps ls in /bin, Linux commonly in /usr/bin. Use two real
+    // executable fixtures so this checks PATH order on either host (#157).
+    for (const dir of ['first', 'second']) {
+      fs.mkdirSync(`${tmp}/${dir}`, { recursive: true });
+      fs.writeFileSync(`${tmp}/${dir}/path-probe`, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    }
+    expect(Bun.which('path-probe', { PATH: `${tmp}/first:${tmp}/second` })).toBe(`${tmp}/first/path-probe`);
+    expect(Bun.which('path-probe', { PATH: `${tmp}/second:${tmp}/first` })).toBe(`${tmp}/second/path-probe`);
   });
   it('sleepSync blocks for the time', () => {
     const t0 = performance.now();

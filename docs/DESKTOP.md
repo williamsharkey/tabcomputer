@@ -529,9 +529,16 @@ and opens it in a browser tab.
   `npm run dev`, any port that stays up a second) gets a notification with
   **Open Preview** instead of a window popping up; the notification goes when
   a preview opens or the server stops.
-- When the server stops, the window says so; it reloads when a server
-  listens on that port again.
-- The hook: `setPreviewUI({ open, listening })` (`src/preview-ui.ts`), set by
+- `serve stop PORT` closes its preview. `--keep-window` leaves it open.
+  When a program stops its own server, the window says so; it reloads when
+  a server listens on that port again.
+- `page :PORT shot /tmp/debug.png` saves the visible preview as PNG. Add
+  `--full` for the whole document, a CSS selector for an element, or
+  `--scale 2` for twice the resolution. Save outside the served folder so
+  the output does not trigger hot reload. Unreadable resources are reported;
+  shadow DOM and nested frames are not drawn. A single-colour image is refused
+  unless `--allow-blank` is supplied.
+- The hook: `setPreviewUI({ open, listening, close })` (`src/preview-ui.ts`), set by
   the desktop; without it the classic layout's split pane and floating
   windows are used. `iframeServer.onPortChange(cb)` reports ports going up
   and down.

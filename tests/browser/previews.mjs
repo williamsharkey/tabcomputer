@@ -1,6 +1,6 @@
 // Previews of in-tab servers on the desktop (docs/DESKTOP.md "Previews"), in Chromium:
 //   serve open    a Preview window (beside the Terminal) renders the served page
-//   stop/restart  the window says the server stopped, and reloads when it's back
+//   stop/restart  --keep-window preserves it for a restart; plain stop closes it
 //   listening     a node server that starts by itself gets an "Open Preview" offer, not a
 //                 window; the offer opens one, and goes away when the server does
 // tests/browser/vite-react.mjs covers a Vite + React app with HMR in the same window.
@@ -53,11 +53,21 @@ check('in the dock while open', !!await page.$('.sd-dock-item[data-app=preview].
 if (shots) await page.screenshot({ path: join(shots, 'preview-window.png') });
 
 // stop / restart
-await side('serve stop 8080');
+const captured = await side('page :8080 shot /tmp/preview-shot.png');
+check('page shot saves the preview', captured.code === 0 && /\.png \d+x\d+ \d+ bytes/.test(captured.o), captured.o.trim());
+check('the saved file is PNG', await page.evaluate(async () => {
+  try {
+    const bytes = await window.__tabcomputer.fs.readFile('/tmp/preview-shot.png');
+    return bytes.length > 100 && [...bytes.slice(0, 8)].join(',') === '137,80,78,71,13,10,26,10';
+  } catch { return false; }
+}));
+await side('serve stop 8080 --keep-window');
 check('marked stopped', !!await until(() => page.$('.sd-preview-stopped')), await page.evaluate(() => window.__shiroDesktop.visibleOrder().find(w => w.appId === 'preview')?.title));
 if (shots) await (await page.$('.sd-win.sd-focused, .sd-win')).screenshot({ path: join(shots, 'preview-stopped.png') });
 await side('serve /tmp/site 8080');
 check('reloads when it is back', !!await until(async () => !(await page.$('.sd-preview-stopped')) && /Static site/.test(await frameText(8080))));
+await side('serve stop 8080');
+check('plain stop closes the preview before returning', !(await page.$('.sd-preview iframe[data-virtual-port="8080"]')));
 
 // a node server that starts by itself: an offer
 await side(`node -e "require('http').createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end('<h1>Node says hi</h1>'); }).listen(3000)"`, false);

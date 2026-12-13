@@ -153,6 +153,15 @@ export function notifyListening(ctx: AppContext, port: number, title?: string): 
   PAGE_SET_TIMEOUT(close, 20_000);
 }
 
+/** Close the Preview window of `port` and withdraw its offer (serve stop); false when there was none */
+export function closePreview(port: number): boolean {
+  offered.get(port)?.();
+  const p = previews.get(port);
+  if (!p) return false;
+  p.win.close();
+  return true;
+}
+
 /** For tests: the ports with a Preview window, and those offered */
 export function previewState(): { open: number[]; offered: number[] } {
   return { open: [...previews.keys()], offered: [...offered.keys()] };

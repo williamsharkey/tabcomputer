@@ -943,6 +943,7 @@ export function bootDesktop(deps: DesktopDeps): Desktop {
   setPreviewUI({
     open: (port, path, title) => import('./preview').then(m => m.openPreview(ctx, port, path, title)).then(() => {}),
     listening: (port, title) => void import('./preview').then(m => m.notifyListening(ctx, port, title)),
+    close: (port) => void import('./preview').then(m => m.closePreview(port)),
   });
   // Any server that stays up a second gets the offer: in-page node, node workers, emulated
   // programs (python3 -m http.server) all publish their ports on the page's port table

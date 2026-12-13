@@ -1,0 +1,62 @@
+# Experiment for #191: how far is codex-rs from building for wasm32-wasip1?
+# cargo check --keep-going compiles every crate it can and lists the ones that fail.
+name: codex-wasm-probe
+on:
+  push:
+    branches: [experiment/codex-wasm]
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      WASI_SDK: /opt/wasi-sdk
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: openai/codex
+          path: codex
+      - name: WASI SDK (a C compiler for crates with C parts: ring, zstd-sys, ...)
+        run: |
+          curl -sSL https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-25/wasi-sdk-25.0-x86_64-linux.tar.gz | tar xz -C /opt
+          mv /opt/wasi-sdk-25.0-x86_64-linux $WASI_SDK
+          echo "CC_wasm32_wasip1=$WASI_SDK/bin/clang" >> $GITHUB_ENV
+          echo "AR_wasm32_wasip1=$WASI_SDK/bin/llvm-ar" >> $GITHUB_ENV
+          echo "CFLAGS_wasm32_wasip1=--sysroot=$WASI_SDK/share/wasi-sysroot" >> $GITHUB_ENV
+      - name: Rust target (codex-rs pins its toolchain in rust-toolchain.toml)
+        working-directory: codex/codex-rs
+        run: |
+          rustup show
+          rustup target add wasm32-wasip1
+          git -C .. log -1 --format='codex %H %cs' | tee -a $GITHUB_STEP_SUMMARY
+      - name: cargo check --target wasm32-wasip1
+        working-directory: codex/codex-rs
+        run: |
+          set +e
+          for p in codex-exec codex-cli; do
+            cargo check --keep-going --target wasm32-wasip1 -p $p --message-format short > $GITHUB_WORKSPACE/check-$p.log 2>&1
+            echo "$p exit $?" | tee -a $GITHUB_WORKSPACE/exit.txt
+          done
+          true
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '```'
+            cat exit.txt
+            for p in codex-exec codex-cli; do
+              f=check-$p.log
+              echo "== $p: crates that failed"
+              grep -oE 'could not compile `[^`]+`' $f | sort -u
+              echo "== $p: top errors"
+              grep -E '^(error|[^ ]+: error)' $f | sed -E 's/^[^ ]+\.rs:[0-9]+:[0-9]+: //' | sort | uniq -c | sort -rn | head -30
+            done
+            echo '```'
+          } | tee summary.txt >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-wasm-logs
+          path: |
+            check-*.log
+            summary.txt

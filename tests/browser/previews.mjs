@@ -52,6 +52,17 @@ check('beside the Terminal', /preview:snapped-right/.test(layout) && /terminal:s
 check('in the dock while open', !!await page.$('.sd-dock-item[data-app=preview].sd-running'));
 if (shots) await page.screenshot({ path: join(shots, 'preview-window.png') });
 
+// Capture is injected before the preview's scripts, and page actions read it.
+const diagnostics = await page.evaluate(() => {
+  const w = document.querySelector('.sd-preview iframe[data-virtual-port="8080"]').contentWindow;
+  const present = !!w.__tcCapture; w.console.log('preview capture ready'); return present;
+});
+check('preview capture installed at load', diagnostics);
+const log = await side('page :8080 console');
+check('page console reads the preview', log.code === 0 && log.o.includes('preview capture ready'), log.o.trim());
+const snap = await side('page :8080 snap');
+check('page snap reads the heading', snap.code === 0 && /heading \"Static site\"/.test(snap.o), snap.o.trim());
+
 // stop / restart
 const captured = await side('page :8080 shot /tmp/preview-shot.png');
 check('page shot saves the preview', captured.code === 0 && /\.png \d+x\d+ \d+ bytes/.test(captured.o), captured.o.trim());

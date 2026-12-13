@@ -9,9 +9,12 @@
 export const CAPTURE_SCRIPT_BODY = `(function () {
   if (window.__tcCapture) return;
   var MAX = 500, E = [];
-  var cap = window.__tcCapture = { entries: E, dropped: 0, clearedAt: 0, late: false, since: performance.now() };
+  var cap = window.__tcCapture = { entries: E, dropped: 0, errors: 0, clearedAt: 0, late: false, since: performance.now() };
   function push(e) {
-    e.t = Math.round(performance.now());
+    e.t = performance.now();
+    if (e.k === 'error' || e.k === 'rejection' || e.k === 'resource' || (e.k === 'console' && e.level === 'error')) cap.errors++;
+    if (e.text) e.text = String(e.text).slice(0, 4000);
+    if (e.url) e.url = String(e.url).slice(0, 4000);
     if (E.length >= MAX) { E.shift(); cap.dropped++; }
     E.push(e);
   }
@@ -66,7 +69,7 @@ export const CAPTURE_SCRIPT_BODY = `(function () {
       x.addEventListener('loadend', function () {
         var i = x.__tc || {};
         push({ k: 'net', via: 'xhr', level: x.status === 0 ? 'error' : x.status >= 400 ? 'warn' : 'info', method: i.m, url: i.u, status: x.status, ms: Math.round(performance.now() - s) });
-      });
+      }, { once: true });
       return os.apply(this, arguments);
     };
   }

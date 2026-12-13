@@ -68,6 +68,10 @@ jobs:
           PORT=5299 STATIC_DIR=$PWD/dist nohup node server.mjs > server.log 2>&1 &
           for i in $(seq 1 60); do curl -sf http://localhost:5299/ > /dev/null && exit 0; sleep 1; done
           cat server.log; exit 1
+      - { name: page-shot, if: "${{ !cancelled() }}", run: 'node tests/browser/page-shot.mjs "$SHOTS/page-shot"' }
+      - { name: page-snap, if: "${{ !cancelled() }}", run: 'node tests/browser/page-snap.mjs' }
+      - { name: page-capture, if: "${{ !cancelled() }}", run: 'node tests/browser/page-capture.mjs' }
+      - { name: previews, if: "${{ !cancelled() }}", run: 'node tests/browser/previews.mjs http://localhost:5299 --shots "$SHOTS/previews"' }
       - { name: first-run, if: "${{ !cancelled() }}", run: 'node tests/browser/first-run.mjs http://localhost:5299 --shots "$SHOTS/first-run"' }
       - { name: phone-layout, if: "${{ !cancelled() }}", run: 'node tests/browser/phone-layout.mjs http://localhost:5299 --shots "$SHOTS/phone-layout"' }
       - { name: small-screens, if: "${{ !cancelled() }}", run: 'node tests/browser/small-screens.mjs http://localhost:5299 --shots "$SHOTS/small-screens"' }

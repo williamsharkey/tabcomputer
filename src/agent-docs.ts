@@ -230,6 +230,9 @@ ${bootSection(ctx, name)}
   \`--full\` captures the whole page, a target crops to one element, and
   \`--scale 2\` doubles the resolution. Save outside the served folder to avoid
   triggering hot reload. Missing cross-origin content is reported on stderr.
+- \`page :PORT console|errors|network\` reads preview diagnostics; \`page clear\`
+  clears them. Capture starts at load in a new preview, or when first requested
+  in an older one (with a note saying earlier output is unavailable).
 - The globe icon in the menu bar signs the user in to GitHub with a click
   (quicker than \`gh auth login\`, which needs them at a terminal; point them
   to the globe). git and gh then use the token. The built-in

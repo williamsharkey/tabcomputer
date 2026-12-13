@@ -182,6 +182,7 @@ export function dataFlowModel(s: DataFlowState): DataFlowModel {
       ? 'This tab is a guest window. A guest window cannot see your main files or sign-ins. Every program in this guest window can read anything you put in this guest window.'
       : 'Your files are saved in this browser and are not uploaded. Any program you run in this tab can read your files and your saved sign-ins.')
       + (s.persisted === false ? ' The browser may delete your files if the disk fills up. Settings → Storage asks the browser to keep your files.' : '')
+      + ' Served previews keep recent console output, errors and request URLs in memory for debugging. Agents in this tab can read them; page clear or a preview reload clears them.'
       + ' Clearing site data for this site deletes your files.',
   };
   const server: Place = {

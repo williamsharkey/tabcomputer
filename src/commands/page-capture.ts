@@ -15,7 +15,7 @@ interface Entry {
   level: string; t: number; text?: string; where?: string;
   via?: string; method?: string; url?: string; status?: number; ms?: number;
 }
-interface Capture { entries: Entry[]; dropped: number; clearedAt: number; late: boolean; since: number }
+interface Capture { entries: Entry[]; dropped: number; errors?: number; clearedAt: number; late: boolean; since: number }
 
 /** The frame's capture buffer, installing it now if the document doesn't have one (installedNow) */
 export function captureOf(win: Window): { cap: Capture; installedNow: boolean } {
@@ -94,7 +94,7 @@ export function errorsText(win: Window, cap: Capture): string {
 
 /** Errors in the buffer: `page click` compares before and after */
 export function errorCount(cap: Capture): number {
-  return cap.entries.filter(isError).length;
+  return cap.errors ?? cap.entries.filter(isError).length;
 }
 
 /** The latest `n` errors, one line each */
@@ -133,5 +133,7 @@ export function networkText(win: Window, cap: Capture, failedOnly = false): stri
 
 /** `page clear`: later reads start from now */
 export function clearCapture(win: Window, cap: Capture): void {
-  cap.clearedAt = Math.round((win as any).performance.now());
+  cap.clearedAt = (win as any).performance.now();
+  cap.entries.length = 0;
+  cap.dropped = 0;
 }

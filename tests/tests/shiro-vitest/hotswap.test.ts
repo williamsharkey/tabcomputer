@@ -944,6 +944,7 @@ describe('hotswap: checkout, diff and push of the build source', () => {
     const api = async (method: string, path: string, body?: any) => {
       calls.push([method, path, body]);
       if (method === 'GET' && path.endsWith(`/git/commits/${'b'.repeat(40)}`)) return { status: 200, data: { tree: { sha: 'basetree' } } };
+      if (method === 'GET' && path.includes('/git/commits/')) return { status: 200, data: { tree: { sha: 'headtree' } } };
       if (method === 'GET' && path.includes('/git/ref/heads/')) return branchHead ? { status: 200, data: { object: { sha: branchHead } } } : { status: 404, data: {} };
       if (method === 'POST' && path.endsWith('/git/blobs')) return { status: 201, data: { sha: `blob${++n}` } };
       if (method === 'POST' && path.endsWith('/git/trees')) return { status: 201, data: { sha: `tree${++n}` } };
@@ -970,6 +971,17 @@ describe('hotswap: checkout, diff and push of the build source', () => {
     const r2 = await src.pushSource(fs as any, '/home/user/shiro', api, { repo: 'o/r', branch: 'fix/x', message: 'more' });
     expect(r2.created).toBe(false);
     expect(calls.find((c) => c[1].endsWith('/git/commits') && c[0] === 'POST')![2].parents).toEqual([r1.commit]);
+    // A selective push carries previous branch content forward and uploads only named files.
+    calls.length = 0;
+    const r3 = await src.pushSource(fs as any, '/home/user/shiro', api, { repo: 'o/r', branch: 'fix/x', message: 'one file', files: ['src/shell.ts'] });
+    expect(r3.files).toBe(1);
+    const selectedTree = calls.find(c => c[1].endsWith('/git/trees'))![2];
+    expect(selectedTree.base_tree).toBe('headtree');
+    expect(selectedTree.tree.map((c: any) => c.path)).toEqual(['src/shell.ts']);
+    expect(calls.filter(c => c[1].endsWith('/git/blobs'))).toHaveLength(1);
+    calls.length = 0;
+    await expect(src.pushSource(fs as any, '/home/user/shiro', api, { repo: 'o/r', branch: 'fix/x', message: 'typo', files: ['src/missing.ts'] })).rejects.toThrow(/not a changed file/);
+    expect(calls).toEqual([]);
     // a branch someone else moved is refused without --force
     branchHead = 'someoneelse';
     await expect(src.pushSource(fs as any, '/home/user/shiro', api, { repo: 'o/r', branch: 'fix/x', message: 'm' })).rejects.toThrow(/moved since this checkout pushed it.*fix\/x-2/);

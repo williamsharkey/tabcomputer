@@ -24,7 +24,7 @@ const USAGE = `Usage: hotswap checkout [DIR] [--force]          this build's sou
                                             run vitest suites from the checkout in this tab
                                             (--changed: the suites that import a changed file)
        hotswap diff [--stat] [FILE...]       changes since the checkout
-       hotswap push BRANCH -m MSG [--repo OWNER/NAME]
+       hotswap push BRANCH -m MSG [FILE...] [--repo OWNER/NAME]
                                             commit them on the build's commit, as a new GitHub branch
 
 FILEs are paths in a checkout of tabcomputer's source (default root: the
@@ -537,14 +537,20 @@ async function push(ctx: CommandContext, args: string[]): Promise<number> {
   const root = await checkoutRoot(ctx, args);
   if (!root) return 1;
   let message = '', repo = 'williamsharkey/tabcomputer', branch = '';
+  const files: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '-m' || a === '--message') message = args[++i] ?? '';
     else if (a === '--repo' || a === '-R') repo = args[++i] ?? repo;
     else if (a.startsWith('-')) { ctx.stderr += `hotswap push: unknown option ${a}\n`; return 2; }
-    else branch = a;
+    else if (!branch) branch = a;
+    else {
+      const abs = ctx.fs.resolvePath(a, ctx.cwd);
+      if (!abs.startsWith(root + '/')) { ctx.stderr += `hotswap push: ${a} is outside the checkout\n`; return 2; }
+      files.push(abs.slice(root.length + 1));
+    }
   }
-  if (!branch || !message) { ctx.stderr += 'Usage: hotswap push BRANCH -m MSG [--repo OWNER/NAME]\n'; return 2; }
+  if (!branch || !message) { ctx.stderr += 'Usage: hotswap push BRANCH -m MSG [FILE...] [--repo OWNER/NAME]\n'; return 2; }
   const { getToken, ghApi } = await import('./gh');
   const token = getToken(ctx);
   if (!token) { ctx.stderr += 'hotswap push: not signed in to GitHub: run gh auth login\n'; return 1; }
@@ -556,7 +562,7 @@ async function push(ctx: CommandContext, args: string[]): Promise<number> {
     if (name && email) author = { name, email };
   } catch { /* GitHub uses the token's account */ }
   try {
-    const r = await pushSource(ctx.fs as any, root, (method, path, body) => ghApi(token, method, path, body), { repo, branch, message, author });
+    const r = await pushSource(ctx.fs as any, root, (method, path, body) => ghApi(token, method, path, body), { repo, branch, message, author, files: files.length ? files : undefined });
     ctx.stdout += `${r.created ? 'created' : 'updated'} ${repo} branch ${r.branch}: ${r.commit.slice(0, 12)} (${r.files} file(s))\n${r.url}\n`;
     ctx.stdout += `open a pull request: gh pr create -R ${repo} --head ${r.branch} --base main\n`;
     return 0;

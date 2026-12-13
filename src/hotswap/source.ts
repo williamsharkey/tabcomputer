@@ -142,6 +142,8 @@ export interface PushOptions {
   branch: string;
   message: string;
   author?: { name: string; email: string };
+  /** Exact checkout-relative paths; omitted means every changed file. */
+  files?: string[];
 }
 
 export interface PushResult { commit: string; branch: string; created: boolean; url: string; files: number }
@@ -168,7 +170,13 @@ export async function pushSource(fs: SourceFs, dir: string, api: GhApi, opts: Pu
   if (!/^[\w.\/-]+$/.test(opts.branch) || opts.branch.includes('..') || opts.branch.endsWith('/')) throw new Error(`bad branch name: ${opts.branch}`);
   const m = await readManifest(fs, dir);
   if (!m.sha) throw new Error('the checkout has no commit id (a build outside git); push it some other way');
-  const changes = await sourceChanges(fs, dir, m);
+  let changes = await sourceChanges(fs, dir, m);
+  if (opts.files) {
+    for (const path of opts.files) {
+      if (!changes.some(c => c.path === path)) throw new Error(`${path}: not a changed file in the checkout`);
+    }
+    changes = changes.filter(c => opts.files!.includes(c.path));
+  }
   if (!changes.length) throw new Error('nothing changed since the checkout');
   const ok = (r: { status: number; data: any }, what: string) => {
     if (r.status >= 300) throw new Error(`${what}: HTTP ${r.status}${r.data?.message ? `: ${r.data.message}` : ''}`);
@@ -177,7 +185,7 @@ export async function pushSource(fs: SourceFs, dir: string, api: GhApi, opts: Pu
   const repo = `/repos/${opts.repo}`;
   const base = await api('GET', `${repo}/git/commits/${m.sha}`);
   if (base.status === 404) throw new Error(`the build's commit ${m.sha.slice(0, 12)} isn't in ${opts.repo} (--repo OWNER/NAME)`);
-  const baseTree = ok(base, 'reading the build commit').tree.sha as string;
+  let baseTree = ok(base, 'reading the build commit').tree.sha as string;
 
   // Where this checkout last pushed each branch
   const pushedPath = `${dir}/.hotswap/pushed.json`;
@@ -190,6 +198,8 @@ export async function pushSource(fs: SourceFs, dir: string, api: GhApi, opts: Pu
   if (head && head !== pushed[opts.branch]) {
     throw new Error(`branch ${opts.branch} ${opts.branch in pushed ? 'moved since this checkout pushed it' : "exists and wasn't made from this checkout"}; push to a new branch (e.g. ${opts.branch}-2)`);
   }
+  // A selective follow-up preserves the files already committed on this branch.
+  if (head && opts.files) baseTree = ok(await api('GET', `${repo}/git/commits/${head}`), 'reading the branch commit').tree.sha;
 
   const tree: unknown[] = [];
   for (const c of changes) {

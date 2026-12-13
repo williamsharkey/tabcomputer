@@ -8,7 +8,7 @@
  * isolated storage: IndexedDB database names get a per-run prefix, and
  * localStorage/sessionStorage live in memory. Tests run one at a time.
  */
-import { importCode, quietDuring } from './swap';
+import { quietDuring } from './swap';
 import { makeTestNode, type Snapshot } from './test-fs';
 import { snapshotPage, restorePage, recordTestLeftovers } from './leftovers';
 
@@ -553,7 +553,12 @@ async function runNow(code: string, opts: RunOptions): Promise<RunSummary> {
   g.__tcTestNode = { path: testPath, os: testOs, ...makeTestNode(opts.files ?? new Map(), opts.cwd) };
   try {
     try {
-      await importCode(code);
+      // buildTest bundles every import and exposes no exports. Evaluate it in
+      // a fresh async scope so top-level await still works, without adding a
+      // permanent browser ES module record for every run (#180). The callbacks
+      // keep that scope alive only until this suite finishes.
+      const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+      await new AsyncFunction(`"use strict";\n${code}`)();
     } catch (e) {
       summary.errors.push(`loading the suite: ${errText(e)}`);
       summary.failed++;
@@ -621,6 +626,7 @@ async function runNow(code: string, opts: RunOptions): Promise<RunSummary> {
     summary.restored = restorePage(pageBefore);
     recordTestLeftovers(summary.restored);
     delete g.__tcTestApi;
+    delete g.__tcTestNode;
     summary.ms = Math.round(performance.now() - started);
     // (the env stays: timers the suite left may still use it; the next run replaces it)
     env.end();

@@ -178,7 +178,7 @@ async function bundle(fs: HotswapFs, opts: BuildOptions, testFile: string | null
 
   const testPath = testFile ? normalize(testFile.startsWith('/') ? testFile : `${root}/${testFile}`) : null;
   const entry = testPath
-    ? `import ${JSON.stringify(testPath)};\nexport const __keys = [];\n`
+    ? `import ${JSON.stringify(testPath)};\n`
     : keys.map((k, i) => `export * as m${i} from ${JSON.stringify(`${root}/${k}`)};`).join('\n') +
       `\nexport const __keys = ${JSON.stringify(keys)};\n`;
 

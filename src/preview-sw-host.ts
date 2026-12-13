@@ -18,6 +18,7 @@
  */
 import { iframeServer } from './iframe-server';
 import { previewStreamsScript, installStreamProxy } from './preview-streams';
+import { captureScriptTag } from './commands/page-capture-script';
 
 const PAGE = Math.random().toString(36).slice(2, 10);
 const SCOPE = '/__preview/';
@@ -89,10 +90,12 @@ async function onMessage(e: MessageEvent) {
       headers['content-type'] ??= 'application/json';
     } else body = null;
 
-    // A document gets the WebSocket/EventSource bridge before its own scripts
+    // A document gets the WebSocket/EventSource bridge before its own scripts, and the
+    // console/error/network capture `page console|errors|network` reads (#185)
     if (d.navigate && /^text\/html/i.test(headers['content-type'] ?? 'text/html') && body) {
       const html = body instanceof ReadableStream ? await new Response(body).text() : new TextDecoder().decode(body);
-      const script = previewStreamsScript(d.port, `${SCOPE}${PAGE}/${d.port}`);
+      // capture last: its fetch/XHR wrappers are then the ones the page's code calls
+      const script = previewStreamsScript(d.port, `${SCOPE}${PAGE}/${d.port}`) + captureScriptTag();
       const at = html.search(/<head[^>]*>/i);
       const out = at >= 0 ? html.replace(/<head[^>]*>/i, (m) => m + script) : script + html;
       body = new TextEncoder().encode(out).buffer;

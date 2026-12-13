@@ -8,6 +8,7 @@ import { createServerWindow, findServerWindow, ServerWindow } from '../server-wi
 import { previewUrl } from '../preview-sw-host';
 import { createSplitView, closeSplitView, getActiveSplit } from '../split-view';
 import { previewUI } from '../preview-ui';
+import { captureScriptTag } from './page-capture-script';
 
 // Track active servers and their cleanup functions
 const activeServers = new Map<number, {
@@ -554,7 +555,8 @@ export function injectIframeScripts(html: string, port: number): string {
 
   // Inject scripts
   // WebSocket, EventSource and streamed fetch/XHR to the in-tab servers
-  const streamsScript = previewStreamsScript(port);
+  // then the capture page console|errors|network read (#185), last so it wraps the others' fetch/XHR
+  const streamsScript = previewStreamsScript(port) + captureScriptTag();
   if (html.includes('<head>')) {
     html = html.replace('<head>', '<head>' + resourceInterceptorScript + streamsScript);
   } else if (html.includes('<html>')) {

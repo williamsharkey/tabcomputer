@@ -24,6 +24,7 @@
  */
 
 import { Command } from './index';
+import { captureOf, lateNote, consoleText, errorsText, networkText, clearCapture, errorCount, lastErrors } from './page-capture';
 import { locate, snapshot } from './page-snap';
 
 const USAGE = `Usage: page [:port] <action> [selector] [value]
@@ -42,6 +43,10 @@ Actions:
   shot [file.png] [selector] [--full] [--scale N] [--allow-blank]
                             A PNG of what the preview shows (default /tmp/page-PORT.png):
                             the viewport, the whole page (--full) or one element
+  console [--level L]       What the page logged, and its errors (L: debug log info warn error)
+  errors                    Uncaught errors, unhandled rejections, failed loads, console.error
+  network [--failed]        Requests since the page loaded: method, status, time, size, path
+  clear                     Later console/errors/network start from now
   snap [selector] [--max N] The page as a tree of roles and names, with refs (e1, e2, ...)
 
 :port picks the server window when more than one is open (page :8080 click #btn).
@@ -279,6 +284,28 @@ export const pageCmd: Command = {
       }
     }
 
+    // console / errors / network / clear: the capture buffer in the preview (page-capture.ts)
+    if (action === 'console' || action === 'errors' || action === 'network' || action === 'clear') {
+      const f = await loadedFrame(port);
+      if ('error' in f) return frameError(ctx, port, f.error);
+      const win = f.iframe.contentWindow;
+      if (!win) { ctx.stderr += 'iframe not loaded\n'; return 1; }
+      const { cap, installedNow } = captureOf(win);
+      if (installedNow) ctx.stderr += lateNote();
+      const rest = raw.slice(1);
+      let text = '';
+      if (action === 'console') {
+        const li = rest.indexOf('--level');
+        const level = li >= 0 ? rest[li + 1] : undefined;
+        if (li >= 0 && !['debug', 'log', 'info', 'warn', 'error'].includes(level ?? '')) { ctx.stderr += 'page console: --level is one of debug log info warn error\n'; return 2; }
+        text = consoleText(win, cap, level);
+      } else if (action === 'errors') text = errorsText(win, cap);
+      else if (action === 'network') text = networkText(win, cap, rest.includes('--failed'));
+      else { clearCapture(win, cap); return 0; }
+      if (text) ctx.stdout += text + '\n';
+      return 0;
+    }
+
     const validActions = ['click', 'input', 'text', 'html', 'attr'];
     if (!validActions.includes(action)) {
       ctx.stderr += `Unknown action: ${action}\n\n${USAGE}`;
@@ -307,9 +334,20 @@ export const pageCmd: Command = {
       }
     }
 
+    // An action that makes the page throw says so (the capture buffer, when the page has one)
+    const capWin = f.iframe.contentWindow as any;
+    const before = capWin?.__tcCapture ? errorCount(capWin.__tcCapture) : -1;
+    const reportErrors = async () => {
+      if (before < 0) return;
+      await new Promise(r => setTimeout(r, 50));
+      const n = errorCount(capWin.__tcCapture) - before;
+      if (n > 0) ctx.stderr += `page: ${n} new error${n > 1 ? 's' : ''} after ${action}:\n` + lastErrors(capWin, capWin.__tcCapture, Math.min(n, 3)).map(l => `  ${l}\n`).join('') + (n > 3 ? `  … (page errors)\n` : '');
+    };
+
     switch (action) {
       case 'click':
         (el as HTMLElement).click();
+        await reportErrors();
         return 0;
 
       case 'input': {
@@ -325,6 +363,7 @@ export const pageCmd: Command = {
           el.dispatchEvent(new Event('input', { bubbles: true }));
           el.dispatchEvent(new Event('change', { bubbles: true }));
         } catch {}
+        await reportErrors();
         return 0;
       }
 

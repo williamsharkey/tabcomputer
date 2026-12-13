@@ -208,7 +208,7 @@ export const pageCmd: Command = {
         else if (a === '--scale' || a.startsWith('--scale=')) {
           const v = a.includes('=') ? a.slice(8) : rest[++i];
           const n = Number(v);
-          if (!v || !(n > 0)) { ctx.stderr += 'page shot: --scale needs a number above 0\n'; return 2; }
+          if (!v || !Number.isFinite(n) || n < 0.1 || n > 4) { ctx.stderr += 'page shot: --scale needs a number between 0.1 and 4\n'; return 2; }
           opts.scale = n;
         } else if (a.startsWith('--')) { ctx.stderr += `page shot: unknown option ${a}\n`; return 2; }
         else if (!file && /\.png$/i.test(a)) file = a;

@@ -84,17 +84,17 @@ class Inliner {
     if (!p) {
       p = (async () => {
         try {
-          const r = await (this.win as any).fetch(url);
+          const r = await (this.win as any).fetch(url, { signal: AbortSignal.timeout(10_000) });
           if (!r.ok) { this.warn(`not drawn: ${url} (HTTP ${r.status})`); return null; }
           const bytes = new Uint8Array(await r.arrayBuffer());
           this.total += bytes.length;
           if (this.total > MAX_INLINE_BYTES) { this.warn(`not drawn: ${url} (the page's images and fonts exceed ${MAX_INLINE_BYTES >> 20} MB)`); return null; }
           const type = (r.headers.get('content-type') || 'application/octet-stream').split(';')[0];
           return `data:${type};base64,${bytesToBase64(bytes)}`;
-        } catch {
+        } catch (error) {
           let origin = url;
           try { origin = new URL(url).origin; } catch { /* as is */ }
-          this.warn(`not drawn: an image or font from ${origin} (cross-origin, the browser won't let the page read it)`);
+          this.warn(`not drawn: an image or font from ${origin} (${error instanceof Error && error.name === 'TimeoutError' ? 'request timed out' : 'the resource could not be read'})`);
           return null;
         }
       })();
@@ -153,7 +153,8 @@ export async function capturePreview(iframe: HTMLIFrameElement, opts: ShotOption
 
   const warnings = new Set<string>();
   const warn = (w: string) => { warnings.add(w); };
-  const scale = Math.min(Math.max(opts.scale ?? 1, 0.1), 4);
+  const scale = opts.scale ?? 1;
+  if (!Number.isFinite(scale) || scale < 0.1 || scale > 4) throw new ShotError('scale must be between 0.1 and 4');
 
   // The document's size, and the area of it to keep
   // The visible content area, without the scrollbars (what a screenshot of the page shows)
@@ -210,6 +211,12 @@ export async function capturePreview(iframe: HTMLIFrameElement, opts: ShotOption
       }
 
       switch (orig.tagName) {
+        case 'IMG': {
+          // clone.currentSrc is empty: preserve the responsive source the user actually sees.
+          const current = (orig as HTMLImageElement).currentSrc;
+          if (current) copy.setAttribute('src', current);
+          break;
+        }
         case 'INPUT': {
           const i = orig as HTMLInputElement;
           if (i.type === 'checkbox' || i.type === 'radio') {
@@ -313,7 +320,9 @@ export async function capturePreview(iframe: HTMLIFrameElement, opts: ShotOption
     clone.insertBefore(sheetEl, clone.firstChild);
 
     const xhtml = new XMLSerializer().serializeToString(clone);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${docW * scale}" height="${docH * scale}" viewBox="0 0 ${docW} ${docH}">` +
+    // Rasterize only the requested region; a small viewport on a long document
+    // must not allocate an image the size of the entire document.
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${outW}" height="${outH}" viewBox="${x} ${y} ${w} ${h}">` +
       `<foreignObject x="0" y="0" width="${docW}" height="${docH}">${xhtml}</foreignObject></svg>`;
 
     const image = new Image();
@@ -329,7 +338,7 @@ export async function capturePreview(iframe: HTMLIFrameElement, opts: ShotOption
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#ffffff';   // what a browser shows behind a page without a background
     ctx.fillRect(0, 0, outW, outH);
-    ctx.drawImage(image, x * scale, y * scale, w * scale, h * scale, 0, 0, outW, outH);
+    ctx.drawImage(image, 0, 0, outW, outH);
 
     // Never a blank success
     let pixels: Uint8ClampedArray;

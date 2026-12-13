@@ -80,6 +80,40 @@ function listPorts(): number[] {
   return ports;
 }
 
+/**
+ * The iframe for `port` and its document once the served page has loaded. Right after
+ * `serve open` the window's iframe exists but still holds the initial about:blank (an empty
+ * document, not null), so reading it then gave empty text and "element not found". Waits up to
+ * `timeoutMs` for the window, then for a document that isn't about:blank and has parsed.
+ */
+async function loadedFrame(port: number | undefined, timeoutMs = 5000):
+  Promise<{ iframe: HTMLIFrameElement; doc: Document } | { error: 'none' | 'loading' }> {
+  const start = Date.now();
+  let iframe = findIframe(port);
+  while (!iframe && Date.now() - start < 1000) {
+    await new Promise(r => setTimeout(r, 50));
+    iframe = findIframe(port);
+  }
+  if (!iframe) return { error: 'none' };
+  for (;;) {
+    const doc = iframe.contentDocument;
+    // Still the first about:blank while the iframe's src or srcdoc loads (a document written
+    // in place, with neither attribute, is the page itself)
+    const src = iframe.getAttribute('src');
+    const pending = doc?.URL === 'about:blank' && ((!!src && src !== 'about:blank') || iframe.hasAttribute('srcdoc'));
+    if (doc && !pending && doc.readyState !== 'loading') return { iframe, doc };
+    if (Date.now() - start >= timeoutMs) return { error: 'loading' };
+    await new Promise(r => setTimeout(r, 50));
+  }
+}
+
+/** loadedFrame's failure as page's own messages */
+function frameError(ctx: { stderr: string }, port: number | undefined, error: 'none' | 'loading'): number {
+  if (error === 'none') return noIframe(ctx, port);
+  ctx.stderr += `the page${port ? ` on port ${port}` : ''} has not loaded yet (still about:blank after 5 s)\n`;
+  return 1;
+}
+
 export const pageCmd: Command = {
   name: 'page',
   description: 'Interact with a served app (click, input, text, eval, etc.)',
@@ -108,11 +142,9 @@ export const pageCmd: Command = {
 
     // title doesn't need a selector
     if (action === 'title') {
-      const iframe = findIframe(port);
-      if (!iframe) return noIframe(ctx, port);
-      const doc = iframe.contentDocument;
-      if (!doc) { ctx.stderr += 'iframe not loaded\n'; return 1; }
-      ctx.stdout += (doc.title || '') + '\n';
+      const f = await loadedFrame(port);
+      if ('error' in f) return frameError(ctx, port, f.error);
+      ctx.stdout += (f.doc.title || '') + '\n';
       return 0;
     }
 
@@ -120,9 +152,9 @@ export const pageCmd: Command = {
     if (action === 'eval') {
       const code = raw.slice(1).join(' ');
       if (!code) { ctx.stderr += 'Usage: page eval "code"\n'; return 1; }
-      const iframe = findIframe(port);
-      if (!iframe) return noIframe(ctx, port);
-      const win = iframe.contentWindow;
+      const f = await loadedFrame(port);
+      if ('error' in f) return frameError(ctx, port, f.error);
+      const win = f.iframe.contentWindow;
       if (!win) { ctx.stderr += 'iframe not loaded\n'; return 1; }
       try {
         const result = (win as any).eval(code);
@@ -140,14 +172,16 @@ export const pageCmd: Command = {
     if (action === 'wait') {
       if (!selector) { ctx.stderr += 'Usage: page wait <selector> [timeout_ms]\n'; return 1; }
       const timeout = parseInt(raw[2], 10) || 3000;
-      const iframe = findIframe(port);
-      if (!iframe) return noIframe(ctx, port);
-      const doc = iframe.contentDocument;
-      if (!doc) { ctx.stderr += 'iframe not loaded\n'; return 1; }
-
       const start = Date.now();
+      const f = await loadedFrame(port, timeout);
+      if ('error' in f) {
+        if (f.error === 'none') return noIframe(ctx, port);
+        ctx.stderr += `timeout: ${selector} not found after ${timeout}ms\n`;
+        return 1;
+      }
       while (Date.now() - start < timeout) {
-        if (doc.querySelector(selector)) {
+        // the iframe's document now, not the one first seen: a reload or navigation replaces it
+        if (f.iframe.contentDocument?.querySelector(selector)) {
           ctx.stdout += 'found\n';
           return 0;
         }
@@ -169,10 +203,9 @@ export const pageCmd: Command = {
       return 1;
     }
 
-    const iframe = findIframe(port);
-    if (!iframe) return noIframe(ctx, port);
-    const doc = iframe.contentDocument;
-    if (!doc) { ctx.stderr += 'iframe not loaded\n'; return 1; }
+    const f = await loadedFrame(port);
+    if ('error' in f) return frameError(ctx, port, f.error);
+    const doc = f.doc;
 
     const sel = selector || 'body';
     const el = doc.querySelector(sel);

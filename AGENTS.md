@@ -98,6 +98,8 @@ PORT=5299 STATIC_DIR=$PWD/dist node server.mjs                     # serve a bui
 
 ## Commands
 
+`page :PORT snap` prints a compact tree with refs; actions accept refs, CSS, text= or role= locators and wait for usable controls (`src/commands/page-snap.ts`, `tests/browser/page-snap.mjs`).
+
 `page :PORT shot /tmp/debug.png [SELECTOR] [--full] [--scale N]` saves a same-origin preview as PNG (`src/commands/page-shot.ts`). It copies computed styles, form state, images and canvas pixels into an SVG rendering, reports resources it cannot read, and refuses a single-colour image unless `--allow-blank`. It is a DOM rendering, so shadow DOM and nested frames are not captured. Save outside the served directory to avoid its reload watcher. `tests/browser/page-shot.mjs` verifies real Chromium pixels and saves example captures.
 
 When adding a command:

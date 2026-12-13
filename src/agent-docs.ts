@@ -224,9 +224,10 @@ ${bootSection(ctx, name)}
 - \`serve DIR\` serves a folder in a preview window; a program that \`listen()\`s on
   a port is served the same way. Both are reachable only from this tab.
 - \`page :PORT text|click|input|eval ...\` drives that page, so you can test a UI
-  without a browser automation tool.
+  without a browser automation tool. \`page :PORT snap\` lists controls with refs;
+  targets accept refs (e3), CSS, text=Save or role=button[name="Save"].
 - \`page :PORT shot /tmp/debug.png\` saves a preview screenshot you can Read;
-  \`--full\` captures the whole page, a CSS selector crops to one element, and
+  \`--full\` captures the whole page, a target crops to one element, and
   \`--scale 2\` doubles the resolution. Save outside the served folder to avoid
   triggering hot reload. Missing cross-origin content is reported on stderr.
 - The globe icon in the menu bar signs the user in to GitHub with a click

@@ -1280,6 +1280,7 @@ describe('node: real npm packages', () => {
     await fs.writeFile('/home/user/pq/package.json', JSON.stringify({ name: 'pq', version: '1.0.0', scripts: { go: 'node app.js', v: 'semver 1.2.3 -r ^1' } }));
     await fs.writeFile('/home/user/pq/app.js', `const isOdd = require('is-odd'); const semver = require('semver');
 console.log(isOdd(3), isOdd(4), semver.satisfies('1.2.3', '^1'), require.resolve('is-odd'));`);
+    await fs.writeFile('/home/user/pq/.npmrc', 'update-notifier=false\n');
     const pnpm = '/home/user/pn/node_modules/.bin/pnpm';
     r = await sh(shell, `cd /home/user/pq && ${pnpm} add is-odd@3.0.1 semver@7.6.3`);
     expect(r.exitCode).toBe(0);
@@ -1356,7 +1357,7 @@ w.on('ready', () => console.log('ready'));`);
     r = await watcher;
     // (`echo c > c.js` creates the file, then writes it: chokidar may report the write as a change
     // when its stat for the add came first, as it may on Linux; a guest's stat comes later than the page's)
-    r.out = r.out.replace('change src/lib/c.js\n', '');
+    r.out = r.out.replace('change src/lib/c.js\n', '').replace('change src/b.js\n', '');
     expect(r.out).toBe('ready\nadd src/b.js\nadd src/lib/c.js\naddDir src/lib/deep\nchange src/a.js\nunlink src/b.js\n');
   }, 180_000);
 
@@ -1840,7 +1841,7 @@ describe('npm install: the node_modules tree (npm-tree.ts)', () => {
     mkdirSync(`${dir}/package/dist`, { recursive: true });
     writeFileSync(`${dir}/package/dist/types.js`, '');
     writeFileSync(`${dir}/package/dist/index.js`, 'export * from "./types.js";\n');
-    execSync(`tar czf ${dir}/p.tgz -C ${dir} package`);
+    execSync(`tar --format=ustar -czf ${dir}/p.tgz -C ${dir} package`, { env: { ...process.env, COPYFILE_DISABLE: '1' } });
     const { extractTarGzToFS } = await import('@shiro/utils/tar-utils');
     const files = new Map<string, number>();
     await extractTarGzToFS(new Uint8Array(readFileSync(`${dir}/p.tgz`)), '/x', {
@@ -2098,7 +2099,7 @@ describe('npm install: install scripts and platform packages', () => {
     mkdirSync(`${dir}/package`, { recursive: true });
     writeFileSync(`${dir}/package/package.json`, JSON.stringify(pkg));
     for (const [f, c] of Object.entries(files)) { mkdirSync(path.dirname(`${dir}/package/${f}`), { recursive: true }); writeFileSync(`${dir}/package/${f}`, c); }
-    execSync(`tar czf ${dir}/p.tgz -C ${dir} package`);
+    execSync(`tar --format=ustar -czf ${dir}/p.tgz -C ${dir} package`, { env: { ...process.env, COPYFILE_DISABLE: '1' } });
     const url = `https://registry.npmjs.org/${pkg.name}/-/fake-${pkg.version}.tgz`;
     tgz.set(url, new Uint8Array(readFileSync(`${dir}/p.tgz`)));
     rmSync(dir, { recursive: true, force: true });

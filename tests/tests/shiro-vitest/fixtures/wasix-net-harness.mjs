@@ -31,6 +31,9 @@ let certFile = '';
 try {
   const dir = mkdtempSync(join(tmpdir(), 'shiro-tls-'));
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=web.test',
+    '-addext', 'basicConstraints=critical,CA:TRUE',
+    '-addext', 'keyUsage=critical,digitalSignature,keyCertSign,cRLSign',
+    '-addext', 'subjectAltName=DNS:web.test',
     '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem')], { stdio: 'ignore' });
   certFile = join(dir, 'cert.pem');
   httpsPort = await listen(createHttpsServer({ key: readFileSync(join(dir, 'key.pem')), cert: readFileSync(join(dir, 'cert.pem')) }, handler('https')));

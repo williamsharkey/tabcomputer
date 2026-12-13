@@ -149,7 +149,7 @@ export const pageCmd: Command = {
     if (ti >= 0) {
       const v = raw[ti].includes('=') ? raw[ti].slice(10) : raw[ti + 1];
       const n = Number(v);
-      if (!v || !(n >= 0)) { ctx.stderr += 'page: --timeout needs milliseconds\n'; return 2; }
+      if (!v || !Number.isFinite(n) || n < 0) { ctx.stderr += 'page: --timeout needs milliseconds\n'; return 2; }
       timeoutMs = n;
       raw.splice(ti, raw[ti].includes('=') ? 1 : 2);
     }
@@ -223,7 +223,7 @@ export const pageCmd: Command = {
       for (let i = 0; i < rest.length; i++) {
         if (rest[i] === '--max') {
           max = Number(rest[++i]);
-          if (!(max > 0)) { ctx.stderr += 'page snap: --max needs a number\n'; return 2; }
+          if (!Number.isInteger(max) || max < 1 || max > 10000) { ctx.stderr += 'page snap: --max needs a number\n'; return 2; }
         } else if (!sel) sel = rest[i];
         else { ctx.stderr += `page snap: unexpected argument ${rest[i]}\n`; return 2; }
       }
@@ -261,10 +261,8 @@ export const pageCmd: Command = {
       const f = await loadedFrame(port);
       if ('error' in f) return frameError(ctx, port, f.error);
       if (sel) {
-        let el: Element | null = null;
-        try { el = f.doc.querySelector(sel); } catch { ctx.stderr += `page shot: not a CSS selector: ${sel}\n`; return 2; }
-        if (!el) { ctx.stderr += `element not found: ${sel}\n`; return 1; }
-        opts.target = el;
+        try { opts.target = (await locate(f.iframe, sel, { timeoutMs })).el; }
+        catch (e: any) { ctx.stderr += `page shot: ${e.message}\n`; return 1; }
       }
       const shownPort = port ?? (parseInt(f.iframe.getAttribute('data-virtual-port') || '', 10) || 'preview');
       const out = ctx.fs.resolvePath(file || `/tmp/page-${shownPort}.png`, ctx.cwd);

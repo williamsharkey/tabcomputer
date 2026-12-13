@@ -2,7 +2,7 @@
  * `node -e` stays alive until a fetch body is read (tabcomputer#50): the
  * Response settles with the headers, and a slow or large chunked body used
  * to arrive with nothing pending, so the script exited 0 mid-download.
- * The bodies come from a server on this host at 127.0.0.2, which node fetches
+ * The bodies come from a server on this host at ::1, which node fetches
  * as it does any outside site (localhost and 127.0.0.1 are tabcomputer's own).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -35,8 +35,11 @@ beforeAll(async () => {
     };
     next();
   });
-  await new Promise<void>((r) => server.listen(0, '127.0.0.2', r));
-  base = `http://127.0.0.2:${(server.address() as AddressInfo).port}`;
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '::1', resolve);
+  });
+  base = `http://[::1]:${(server.address() as AddressInfo).port}`;
 }, 120_000);
 afterAll(() => { server?.close(); cleanup?.(); });
 

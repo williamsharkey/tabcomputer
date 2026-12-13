@@ -187,7 +187,7 @@ export function snapshot(doc: Document, root: Element | null = doc.body, max = 3
     if (el.getAttribute('aria-hidden') === 'true') return;
     const tag = el.tagName;
     if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEMPLATE') return;
-    let role = el === root ? null : roleOf(el);
+    let role = el === doc.body ? null : roleOf(el);
     if (!role && el !== root && isClickable(el)) role = 'clickable';
     let childDepth = depth;
     if (role) {
@@ -198,7 +198,14 @@ export function snapshot(doc: Document, root: Element | null = doc.body, max = 3
       childDepth = depth + 1;
       // Its name already says what its text is
       if (NAME_FROM_CONTENT.has(role) || role === 'textbox' || role === 'img') {
-        for (const c of Array.from(el.children)) if (roleOf(c) || isClickable(c)) walk(c, childDepth);
+        const controls = (parent: Element) => {
+          for (const c of Array.from(parent.children)) {
+            if (!isVisible(c) || c.getAttribute('aria-hidden') === 'true') continue;
+            if (roleOf(c) || isClickable(c)) walk(c, childDepth);
+            else controls(c);
+          }
+        };
+        controls(el);
         return;
       }
     }
@@ -213,7 +220,7 @@ export function snapshot(doc: Document, root: Element | null = doc.body, max = 3
         const ce = c as Element;
         // inline formatting without a role stays part of the text run
         if (!roleOf(ce) && !isClickable(ce) && /^(B|I|EM|STRONG|SPAN|SMALL|CODE|KBD|MARK|SUB|SUP|U|S|ABBR|TIME|BR)$/.test(ce.tagName) && !ce.querySelector('a,button,input,select,textarea,[role],[onclick],[tabindex]')) {
-          if (isVisible(ce)) text += ce.tagName === 'BR' ? ' ' : (ce as HTMLElement).innerText;
+          if (isVisible(ce) && ce.getAttribute('aria-hidden') !== 'true') text += ce.tagName === 'BR' ? ' ' : ((ce as HTMLElement).innerText ?? ce.textContent ?? '');
           continue;
         }
         flush();

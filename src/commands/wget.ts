@@ -72,12 +72,13 @@ export const wgetCmd: Command = {
     }
 
     // Delegate to fetch/curl
-    const fetchCtx = { ...ctx, args: ['-s', ...(toStdout ? [] : ['-o', outputFile]), url, ...curlArgs], stdout: '', stderr: '' };
+    const fetchCtx = { ...ctx, args: ['-sSf', ...(toStdout ? [] : ['-o', outputFile]), url, ...curlArgs], stdout: '', stderr: '' };
     const code = await fetchCmd.exec(fetchCtx);
 
     if (toStdout) ctx.stdout += fetchCtx.stdout;
     else if (code === 0 && !quiet) ctx.stderr += `'${outputFile}' saved\n`;
-    if (fetchCtx.stderr) ctx.stderr += fetchCtx.stderr;
-    return code;
+    if (fetchCtx.stderr) ctx.stderr += fetchCtx.stderr.replace(/^curl: \(22\) The requested URL returned error: (\d+)$/m, 'wget: server returned error: HTTP $1');
+    // wget's exit status for an HTTP error answer is 8 (curl's -f gives 22)
+    return code === 22 ? 8 : code;
   },
 };

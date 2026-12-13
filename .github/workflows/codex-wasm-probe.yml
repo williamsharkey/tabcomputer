@@ -16,20 +16,20 @@ jobs:
         with:
           repository: openai/codex
           path: codex
-      - name: WASI SDK (a C compiler for crates with C parts: ring, zstd-sys, ...)
+      - name: 'WASI SDK (a C compiler for crates with C parts: ring, zstd-sys, ...)'
         run: |
           curl -sSL https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-25/wasi-sdk-25.0-x86_64-linux.tar.gz | tar xz -C /opt
           mv /opt/wasi-sdk-25.0-x86_64-linux $WASI_SDK
           echo "CC_wasm32_wasip1=$WASI_SDK/bin/clang" >> $GITHUB_ENV
           echo "AR_wasm32_wasip1=$WASI_SDK/bin/llvm-ar" >> $GITHUB_ENV
           echo "CFLAGS_wasm32_wasip1=--sysroot=$WASI_SDK/share/wasi-sysroot" >> $GITHUB_ENV
-      - name: Rust target (codex-rs pins its toolchain in rust-toolchain.toml)
+      - name: 'Rust target (codex-rs pins its toolchain in rust-toolchain.toml)'
         working-directory: codex/codex-rs
         run: |
           rustup show
           rustup target add wasm32-wasip1
           git -C .. log -1 --format='codex %H %cs' | tee -a $GITHUB_STEP_SUMMARY
-      - name: cargo check --target wasm32-wasip1
+      - name: 'cargo check --target wasm32-wasip1'
         working-directory: codex/codex-rs
         run: |
           set +e

@@ -11,6 +11,10 @@
  *   page title                   Get document.title
  *   page wait #selector [ms]     Wait for element to appear (default 3000ms)
  *   page shot [file.png] [#sel]  PNG of the preview (src/commands/page-shot.ts)
+ *   page snap [selector]         Accessibility-style tree with refs (src/commands/page-snap.ts)
+ *
+ * A target is a CSS selector, a ref from the last snap (e3), text=Add or
+ * role=button[name="Add"]; actions wait up to 2 s (--timeout MS) for it.
  *
  * Port targeting (when multiple servers are open):
  *   page :8080 click #btn        Target a specific port
@@ -20,6 +24,7 @@
  */
 
 import { Command } from './index';
+import { locate, snapshot } from './page-snap';
 
 const USAGE = `Usage: page [:port] <action> [selector] [value]
 
@@ -37,8 +42,13 @@ Actions:
   shot [file.png] [selector] [--full] [--scale N] [--allow-blank]
                             A PNG of what the preview shows (default /tmp/page-PORT.png):
                             the viewport, the whole page (--full) or one element
+  snap [selector] [--max N] The page as a tree of roles and names, with refs (e1, e2, ...)
 
 :port picks the server window when more than one is open (page :8080 click #btn).
+
+A <selector> is a CSS selector, a ref from the last snap (e3), text=Add (visible text) or
+role=button[name="Add"]. Actions wait up to 2 s for it to show up (--timeout MS);
+click and input also wait for it to be visible and enabled.
 `;
 
 /** Find the target iframe, optionally by port */
@@ -134,6 +144,16 @@ export const pageCmd: Command = {
       raw.shift();
     }
 
+    let timeoutMs: number | undefined;
+    const ti = raw.findIndex(a => a === '--timeout' || a.startsWith('--timeout='));
+    if (ti >= 0) {
+      const v = raw[ti].includes('=') ? raw[ti].slice(10) : raw[ti + 1];
+      const n = Number(v);
+      if (!v || !(n >= 0)) { ctx.stderr += 'page: --timeout needs milliseconds\n'; return 2; }
+      timeoutMs = n;
+      raw.splice(ti, raw[ti].includes('=') ? 1 : 2);
+    }
+
     const action = raw[0]?.toLowerCase();
     if (action === '--help' || action === '-h' || action === 'help') {
       ctx.stdout += USAGE;
@@ -183,16 +203,39 @@ export const pageCmd: Command = {
         ctx.stderr += `timeout: ${selector} not found after ${timeout}ms\n`;
         return 1;
       }
-      while (Date.now() - start < timeout) {
-        // the iframe's document now, not the one first seen: a reload or navigation replaces it
-        if (f.iframe.contentDocument?.querySelector(selector)) {
-          ctx.stdout += 'found\n';
-          return 0;
-        }
-        await new Promise(r => setTimeout(r, 50));
+      try {
+        // the iframe's document at each try, not the one first seen: a reload replaces it
+        await locate(f.iframe, selector, { visible: false, timeoutMs: Math.max(0, timeout - (Date.now() - start)) });
+        ctx.stdout += 'found\n';
+        return 0;
+      } catch (e: any) {
+        if (!/^element not found/.test(e.message)) { ctx.stderr += `page: ${e.message}\n`; return 1; }
+        ctx.stderr += `timeout: ${selector} not found after ${timeout}ms\n`;
+        return 1;
       }
-      ctx.stderr += `timeout: ${selector} not found after ${timeout}ms\n`;
-      return 1;
+    }
+
+    // snap: the page as roles, names and refs (page-snap.ts)
+    if (action === 'snap') {
+      let max = 300;
+      let sel = '';
+      const rest = raw.slice(1);
+      for (let i = 0; i < rest.length; i++) {
+        if (rest[i] === '--max') {
+          max = Number(rest[++i]);
+          if (!(max > 0)) { ctx.stderr += 'page snap: --max needs a number\n'; return 2; }
+        } else if (!sel) sel = rest[i];
+        else { ctx.stderr += `page snap: unexpected argument ${rest[i]}\n`; return 2; }
+      }
+      const f = await loadedFrame(port);
+      if ('error' in f) return frameError(ctx, port, f.error);
+      let root: Element | null = f.doc.body;
+      if (sel) {
+        try { root = (await locate(f.iframe, sel, { timeoutMs })).el; } catch (e: any) { ctx.stderr += `${e.message}\n`; return 1; }
+      }
+      const r = snapshot(f.doc, root, max);
+      ctx.stdout += (r.text || '(nothing visible)') + '\n';
+      return 0;
     }
 
     // shot: a PNG of the preview (page-shot.ts), never a blank success
@@ -252,13 +295,18 @@ export const pageCmd: Command = {
 
     const f = await loadedFrame(port);
     if ('error' in f) return frameError(ctx, port, f.error);
-    const doc = f.doc;
 
-    const sel = selector || 'body';
-    const el = doc.querySelector(sel);
-    if (!el) {
-      ctx.stderr += `element not found: ${sel}\n`;
-      return 1;
+    // A ref, text=, role= or CSS (page-snap.ts locate), waited for; click and input need it usable
+    let el: Element;
+    if (!selector) el = f.doc.body;
+    else {
+      const act = action === 'click' || action === 'input';
+      try {
+        el = (await locate(f.iframe, selector, { visible: act, enabled: act, timeoutMs })).el;
+      } catch (e: any) {
+        ctx.stderr += `${e.message}\n`;
+        return 1;
+      }
     }
 
     switch (action) {

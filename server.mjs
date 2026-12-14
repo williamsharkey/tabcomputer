@@ -963,8 +963,15 @@ export function createPackageLayers(cfg = packageLayersConfig(), { spawnFn = nul
     if (!b) return { state: 'unavailable', reason: 'no-builder', message: 'This server has no Debian base.' };
     if (baseId && baseId !== b.id) return { state: 'unavailable', reason: 'base', message: 'This server builds for another Debian base than this tab has.' };
     const key = packageSetKey(b.id, b.snapshot, set.names);
+    // layer.json can appear before the builder exits. Poll the active job
+    // until run() checks its exit and cleans up the build's input.
+    const active = jobs.get(key);
+    if (active?.state === 'building') {
+      active.addresses.add(address);
+      return { state: 'building', key, phase: active.phase, done: active.done, total: active.total };
+    }
     const layer = await built(key, b.id);
-    if (layer) return { state: 'ready', key, base: '/debian/layers/sets/', layer: { title: set.names.join(', '), description: 'Debian packages', requested: set.names, ...layer } };
+    if (layer && !jobs.has(key)) return { state: 'ready', key, base: '/debian/layers/sets/', layer: { title: set.names.join(', '), description: 'Debian packages', requested: set.names, ...layer } };
     const names = await archiveNames();
     const unknown = names ? set.names.filter((n) => !names.has(n)) : [];
     if (unknown.length) {

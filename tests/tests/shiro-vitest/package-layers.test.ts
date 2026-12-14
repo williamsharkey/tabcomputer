@@ -180,6 +180,10 @@ describe('/debian/layers/set', () => {
     expect(JSON.parse(readFileSync(running[0].env.SPEC, 'utf8')).layers[first.key].packages).toEqual(['hold-jq', 'qpdf']);
     // the same set from someone else, in another order: the same build
     expect((await h.set('qpdf,hold-jq', '', '10.0.0.2')).key).toBe(first.key);
+    // A builder can write the manifest before its last step or even fail afterwards.
+    mkdirSync(join(h.sets, first.key), { recursive: true });
+    writeFileSync(join(h.sets, first.key, 'layer.json'), JSON.stringify({ kind: 'layer', name: first.key, base: 'base1' }));
+    expect((await h.set('hold-jq,qpdf')).state).toBe('building');
     await h.get(`/__release?key=${first.key}`);
     const done = await h.settled('hold-jq,qpdf');
     expect(done).toMatchObject({ state: 'ready', key: first.key, base: '/debian/layers/sets/', layer: { kind: 'layer', name: first.key, base: 'base1', requested: ['hold-jq', 'qpdf'], title: 'hold-jq, qpdf' } });

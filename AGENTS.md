@@ -57,6 +57,7 @@ Server and tooling:
 ## Build and test
 
 ```bash
+nvm use                         # Node 22 matches the Linux gate and the droplet
 npm install                     # once; also `cd tests && npm install` for the suite
 npx tsc --noEmit -p .           # typecheck
 npm run build                   # tsc + vite build to dist/, profiles, browse bundle

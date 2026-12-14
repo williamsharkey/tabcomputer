@@ -28,7 +28,10 @@ const build = ['native', 'npm'].includes(process.env.CLAUDE_BUILD) ? process.env
 const flag = build === 'native' ? 'x86' : build;
 const START_MS = build === 'native' ? 240_000 : build === 'vm' ? 150_000 : 60_000; // (vm: the first start extracts)
 const TURN_MS = build === 'native' ? 60_000 : 20_000; // one tool call and the request after it
-const ROUNDS = Number(process.env.ROUNDS || 8);
+// SEARCH=1 exercises real search tools with a local stand-in for the model (#151).
+const search = process.env.SEARCH === '1';
+const ROUNDS = search ? 2 : Number(process.env.ROUNDS || 8);
+const found = new Set();
 const KEY = 'sk-ant-api03-' + 'x'.repeat(80) + '-standin00AA';
 const DONE = 'all-tools-done-from-the-stand-in';
 
@@ -64,6 +67,11 @@ const api = createServer((req, res) => {
     const hasResult = !!lastId && body.includes(`"tool_use_id":"${lastId}"`);
     if (process.env.DEBUG) console.log('[api]', req.url, main ? 'main' : 'side', mode, hasResult ? `result of ${lastId}` : '', body.length);
     if (main && hasResult && !answered.has(lastId)) { answered.add(lastId); results++; }
+    if (search && main && hasResult) {
+      const result = j.messages.flatMap(m => Array.isArray(m.content) ? m.content : [])
+        .find(b => b.tool_use_id === lastId);
+      if (result && !result.is_error && JSON.stringify(result.content).includes('needle-837.txt')) found.add(lastId);
+    }
     const msg = { id: 'msg_standin' + Date.now(), type: 'message', role: 'assistant', model: j.model || 'claude', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } };
     if (main && mode === 'stall' && hasResult && lastId.startsWith('toolu_stall')) { stalled++; held.push(res); return; } // never answered
     if (!j.stream) {
@@ -78,8 +86,10 @@ const api = createServer((req, res) => {
     if (wantsTool) {
       const n = toolCalls++;
       lastId = (mode === 'stall' ? 'toolu_stall' : 'toolu_standin') + n;
-      const input = { command: mode === 'stall' ? 'echo before-the-stall' : COMMANDS[n % COMMANDS.length], description: 'Run a command' };
-      ev('content_block_start', { index: 0, content_block: { type: 'tool_use', id: lastId, name: 'Bash', input: {} } });
+      const lookup = search && mode === 'go';
+      const name = lookup ? (n === 0 ? 'Grep' : 'Glob') : 'Bash';
+      const input = lookup ? { pattern: n === 0 ? 'search-marker-704' : '*.txt' } : { command: mode === 'stall' ? 'echo before-the-stall' : COMMANDS[n % COMMANDS.length], description: 'Run a command' };
+      ev('content_block_start', { index: 0, content_block: { type: 'tool_use', id: lastId, name, input: {} } });
       ev('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify(input) } });
       ev('content_block_stop', { index: 0 });
       ev('message_delta', { delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 20 } });
@@ -173,7 +183,8 @@ try {
   await page.waitForFunction(() => window.__tabcomputer?.desktop && window.__tabcomputer.kernel && !document.querySelector('.sd-booting'), null, { timeout: 120_000 });
   await page.waitForTimeout(2500);
   await sh('mkdir -p ~/proj');
-  if (build !== 'npm') {
+  if (search) await sh('echo search-marker-704 > ~/proj/needle-837.txt');
+  if (build !== 'npm' && !(search && build === 'vm')) {
     await page.evaluate(async () => {
       for (const [src, dst] of [['/__bench/claude-native', '/home/user/.local/bin/claude'], ['/__bench/ld-musl-x86_64.so.1', '/lib/ld-musl-x86_64.so.1']]) {
         const r = await fetch(src);
@@ -216,7 +227,11 @@ try {
   t0 = Date.now();
   await say('go');
   const done = await waitScreen(new RegExp(DONE), ROUNDS * TURN_MS + START_MS, `the reply after ${ROUNDS} tool calls`).then(() => true, (e) => { console.log(String(e.message).split('\n').slice(0, 12).join('\n')); return false; });
-  check(done && toolCalls === ROUNDS && results >= ROUNDS, `${ROUNDS} Bash calls, each result answered by the next request (${toolCalls} calls, ${results} results, ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+  if (search) {
+    check(found.has('toolu_standin0'), 'Grep found the marker in needle-837.txt');
+    check(found.has('toolu_standin1'), 'Glob matched needle-837.txt');
+  }
+  check(done && toolCalls === ROUNDS && results >= ROUNDS, `${ROUNDS} ${search ? "search" : "Bash"} calls, each result answered by the next request (${toolCalls} calls, ${results} results, ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 
   // ── 3. the request after a tool result is never answered ──
   if (done) {

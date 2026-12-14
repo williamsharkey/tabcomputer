@@ -1294,7 +1294,12 @@ export class FileSystem {
     }
     if (!this._flushScheduled && !this._flushing) {
       this._flushScheduled = true;
-      scheduleMacrotask(() => { this._flushScheduled = false; void this._flush(); });
+      scheduleMacrotask(() => {
+        this._flushScheduled = false;
+        // sync() can start a commit and exhaust its retries before this callback
+        // runs. Leave the next attempt to the full-volume timer in that case.
+        if (!this._full && !this._lost) void this._flush();
+      });
     }
   }
 

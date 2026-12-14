@@ -12,11 +12,20 @@
 
 static void calls(void) {
   struct timespec t0, t;
+  // times() rounds down to clock ticks. Under load a fixed wall-clock
+  // interval may contain less than a tick of actual system calls.
+  struct rusage before, after;
+  getrusage(RUSAGE_SELF, &before);
+  long target = 2000000 / sysconf(_SC_CLK_TCK);
   clock_gettime(CLOCK_MONOTONIC, &t0);
   do {
     for (int i = 0; i < 100; i++) syscall(SYS_getppid);
+    getrusage(RUSAGE_SELF, &after);
+    long us = (after.ru_stime.tv_sec - before.ru_stime.tv_sec) * 1000000L
+            + after.ru_stime.tv_usec - before.ru_stime.tv_usec;
+    if (us >= target) break;
     clock_gettime(CLOCK_MONOTONIC, &t);
-  } while ((t.tv_sec - t0.tv_sec) * 1000 + (t.tv_nsec - t0.tv_nsec) / 1000000 < 300);
+  } while (t.tv_sec - t0.tv_sec < 5);
 }
 
 int main(void) {

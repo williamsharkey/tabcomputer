@@ -342,7 +342,7 @@ export function dataFlowModel(s: DataFlowState): DataFlowModel {
     to: 'registry.npmjs.org, pypi.org, esm.sh, cdn.jsdelivr.net, unpkg.com, cloudflare-dns.com, sites that allow cross-origin requests',
     dest: 'npm, PyPI',
     reads: 'nothing',
-    detail: 'Your browser connects to npm, PyPI and other sites directly. Each site sees your address, as any website does. Our server is not involved.',
+    detail: 'Your browser connects to npm, PyPI and other sites directly. The first launch of Codex downloads its pinned release from npm unless it is already installed. Each site sees your address, as any website does. Our server is not involved.',
     status: sealed ? 'off' : 'on',
     ...(sealed ? { note: 'Off: the browser blocks requests to other sites in this guest. A script can still send the tab itself to another address.' }
       : noNet ? { note: 'Not blocked: this server does not enforce no-network for this address, so scripts here can still make web requests.' } : {}),

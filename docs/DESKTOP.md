@@ -604,6 +604,24 @@ itself (`command -v`), so a tool installed from the shell counts too. Agents
 say first what they need (an API key or a sign-in); Codex runs with
 `--sandbox danger-full-access` (no bubblewrap here).
 
+### Codex
+
+Open AI agents → Codex or run `codex`. Each visitor uses their own account.
+The page loads no Codex code or installer at boot. On first use a worker
+downloads the Linux x64 npm archive (157 MB), checks its pinned SHA-512
+integrity and unpacks the CLI and its helpers (365 MB, excluding the optional
+voice runtime). The binary runs as a kernel process in Blink. It needs a
+cross-origin isolated page, shared memory and workers.
+
+The cache is in the tab's filesystem at
+`/var/cache/tabcomputer/codex/<version>-linux-x64`. A release is marked
+ready after the filesystem has saved the files. Later launches check the
+release identity, sizes and executable modes without contacting npm.
+Concurrent launches share setup. A failed or interrupted setup can be retried.
+An existing installation on PATH takes precedence, including the Linux
+executable beside the standard npm launcher. Clearing the browser profile
+also clears the cache. See [Codex timings](research/CODEX-LATENCY.md).
+
 ## Git
 
 - **Clone…** (Files' toolbar, File → Clone Repository…, Clone from URL… in the Git app's home): owner/repo

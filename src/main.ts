@@ -359,6 +359,8 @@ async function main() {
   registerCommand(commands, lazyCommand('group', 'Encrypted group networking',
     () => import('./commands/group').then(m => m.groupCmd)), 'src/commands/group.ts');
   registerCommand(commands, spawnCmd, 'src/commands/spawn.ts');
+  registerCommand(commands, lazyCommand('codex', 'Run OpenAI Codex (downloaded on first launch)',
+    () => import('./commands/codex').then(m => m.codexCmd)), 'src/commands/codex.ts');
   registerCommand(commands, claudeCmd, 'src/commands/claude.ts');
   registerCommand(commands, pbcopyCmd, 'src/commands/pbcopy.ts');
   registerCommand(commands, xclipCmd, 'src/commands/pbcopy.ts');

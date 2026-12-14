@@ -279,7 +279,8 @@ async function hasProgramFile(fs: FileSystem, name: string): Promise<boolean> {
  * install`), so `claude` ran the npm build with none of what the command adds:
  * no `--vm` by default, no build flags, and Grep and Glob finding nothing.
  */
-const KEEP_COMMAND = new Set(['claude']);
+// Codex resolves an existing PATH install itself, including the npm launcher.
+const KEEP_COMMAND = new Set(['claude', 'codex']);
 
 export async function refreshShadows(fs: FileSystem, name?: string): Promise<void> {
   const entry = shadowSets.get(fs);

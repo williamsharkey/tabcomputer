@@ -58,7 +58,7 @@ Run links and app links that name a GitHub repository (`?run=gh:`, `?app=gh:`, `
 
 The browser itself connects to these, so they see your address and the request, like any website:
 
-- the npm registry (`registry.npmjs.org`, `src/commands/npm.ts`) and PyPI (`pypi.org`, `src/commands/pip.ts`);
+- the npm registry (`registry.npmjs.org`, `src/commands/npm.ts` and the first Codex launch in `src/codex/install-worker.ts`) and PyPI (`pypi.org`, `src/commands/pip.ts`);
 - CDNs some commands load code from (`esm.sh`, `cdn.jsdelivr.net`, `unpkg.com`) and the Wasmer registry for some packages (`src/pkg-index.json`);
 - Pyodide from `cdn.jsdelivr.net`, only where the server does not serve it at `/pyodide/` (`TABCOMPUTER_PYODIDE=0`, or the server could not reach jsdelivr); the page asks the server first (`pyodideIndexURL` in `src/python/pyodide-dist.ts`). tabcomputer.com serves it;
 - any site a node program `fetch`es that allows cross-origin requests;

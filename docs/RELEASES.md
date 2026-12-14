@@ -6,6 +6,7 @@ session git proxy refuses tag pushes, so this file is the log. Newest first.
 
 | Build | Commit (main = deploy) | Date (UTC) | What shipped |
 |---|---|---|---|
+| 1065 | see `git log --grep "^Build 1065"` | 2026-12-14 | Shorter agent instructions with five on-demand guides. Preview scripts, navigation and cropped screenshots. Shell waits and profiling. Page heap warnings and pending write counts in doctor. Node fixes for Ink and Qwen, Claude search and download accounting. |
 | 1064 | see `git log --grep "^Build 1064"` | 2026-12-14 | Search ranks an app by its visible name as well as its id; typing “sett” finds Settings before settings.json on phones and the desktop. |
 | 1063 | see `git log --grep "^Build 1063"` | 2026-12-14 | Dock app lists stay above the Welcome card, so first-time visitors can click Vim and other apps in a dock folder. |
 | 1062 | see `git log --grep "^Build 1062"` | 2026-12-13 | Preview debugging: PNG screenshots, snapshots with ref/text/role locators and waits, console/error/network capture, and closing stopped previews. Fix npm dependency shadowing and global listing, curl long options and binary pipes, hotswap import.meta strings, retained test scopes and selected-file pushes, and multiline doctor output. |

@@ -19,8 +19,8 @@ function open(): Promise<IDBDatabase | null> {
   });
 }
 
-/** Replace the whole set of entries (the saved session's): others are deleted. */
-export async function putAll(entries: Map<string, string>): Promise<void> {
+/** Keep the previous screens while Last session can still open them. */
+export async function putAll(entries: Map<string, string>, keep?: ReadonlySet<string>): Promise<void> {
   const d = await open();
   if (!d) return;
   await new Promise<void>((resolve) => {
@@ -28,7 +28,7 @@ export async function putAll(entries: Map<string, string>): Promise<void> {
       const tx = d.transaction('kv', 'readwrite');
       const store = tx.objectStore('kv');
       const keys = store.getAllKeys();
-      keys.onsuccess = () => { for (const k of keys.result) if (!entries.has(String(k))) store.delete(k); };
+      keys.onsuccess = () => { for (const k of keys.result) if (!entries.has(String(k)) && !keep?.has(String(k))) store.delete(k); };
       for (const [k, v] of entries) store.put(v, k);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();

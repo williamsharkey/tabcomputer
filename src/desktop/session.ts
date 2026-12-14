@@ -81,7 +81,9 @@ export function loadSession(): SavedWindow[] {
 /** Where a window a command opened says how to open it again (server-window.ts, code-editor.ts, the X11 host) */
 export interface Reopenable { restoreCommand?: { cmd: string; cwd: string } }
 
-const screenKey = (w: number, t: number) => `screen:${w}:${t}`;
+// Older releases used the window and tab indices as the key.
+const screenKey = (tab: TabState, w: number, t: number) => tab.screenKey ?? `screen:${w}:${t}`;
+const retainedScreens = new WeakMap<DesktopWindow, Set<string>>();
 
 function describe(w: DesktopWindow, base: Record<string, string>, withScreens: boolean): SavedWindow | null {
   if (!w.appId || w.state === 'closed' || w.options.override || w.options.transientFor || isPlaceholder(w)) return null;
@@ -115,7 +117,7 @@ export function snapshotSession(wm: WindowManager, base: Record<string, string>,
     if (!s) continue;
     // one relaunch per command (an app's several windows)
     if (s.restore) { if (seen.has(s.restore.cmd)) continue; seen.add(s.restore.cmd); }
-    s.tabs?.forEach((t, j) => { if (t.screen !== undefined) { screens.set(screenKey(windows.length, j), t.screen); delete t.screen; } });
+    s.tabs?.forEach((t, j) => { if (t.screen !== undefined) { screens.set(screenKey(t, windows.length, j), t.screen); delete t.screen; } });
     windows.push(s);
   }
   return { windows, screens };
@@ -176,7 +178,11 @@ export function trackSession(wm: WindowManager, base: Record<string, string> = {
     const withScreens = screensDirty || force;
     const { windows, screens } = withScreens ? snapshotSession(wm, base, true) : light;
     try { localStorage.setItem(SESSION_KEY, JSON.stringify({ v: 2, windows })); } catch { /* full or blocked */ }
-    if (withScreens) { screensDirty = false; void store.putAll(screens); }
+    if (withScreens) {
+      screensDirty = false;
+      const last = wm.windows().find(w => retainedScreens.has(w));
+      void store.putAll(screens, last && retainedScreens.get(last));
+    }
   };
   const idle = (f: () => void) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(f, { timeout: 1000 }) : setTimeout(f, 0));
   const queue = (ms = 400) => { if (!timer) timer = setTimeout(() => idle(() => save()), ms); };
@@ -249,12 +255,14 @@ export async function restoreSession(wm: WindowManager, saved: SavedWindow[], de
   const d: RestoreDeps = typeof deps === 'function' ? { openTerminal: deps } : deps;
   const cards = lastSessionCards(saved, followUp);
   if (!cards.length) return null;
-  return openLastSession(wm, saved, cards, {
+  const last = openLastSession(wm, saved, cards, {
     openTerminal: d.openTerminal,
     run: d.run,
     writeFile: d.writeFile,
     place: (w, s) => place(w, s, wm.workArea()),
-    screen: async (wi, ti) => (await store.get(screenKey(wi, ti))) ?? '',
+    screen: async (wi, ti) => (await store.get(screenKey(saved[wi].tabs![ti], wi, ti))) ?? '',
     note: RESTORED_NOTE,
   });
+  if (last) retainedScreens.set(last, new Set(saved.flatMap((w, wi) => w.tabs?.map((t, ti) => screenKey(t, wi, ti)) ?? [])));
+  return last;
 }

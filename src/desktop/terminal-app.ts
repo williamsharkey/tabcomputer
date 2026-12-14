@@ -38,6 +38,7 @@ export interface TabState {
   agent?: ResumeCommand | null;
   /** Its scrollback (stored apart, session-store.ts) */
   screen?: string;
+  screenKey?: string;
 }
 
 /** Lines of scrollback a tab keeps across a reload */
@@ -64,6 +65,7 @@ export function screenText(text: string, atPrompt: boolean, n = SCROLLBACK_LINES
 }
 
 interface Tab {
+  screenKey: string;
   pane: HTMLElement;
   tabEl: HTMLButtonElement;
   term: ShiroTerminal | null;
@@ -172,7 +174,9 @@ export class TerminalView {
     tabEl.className = 'sd-tab';
     tabEl.type = 'button';
     tabEl.innerHTML = `<span class="sd-tab-title"></span><span class="sd-tab-x" role="button" aria-label="Close tab">${GLYPHS.x}</span>`;
-    const tab: Tab = { pane, tabEl, term, shell: shell ?? this.deps.mainShell, main, osc: '' };
+    // A saved tab and its replacement can occupy the same window and tab index.
+    const screenKey = 'screen:' + (globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2));
+    const tab: Tab = { pane, tabEl, term, shell: shell ?? this.deps.mainShell, main, osc: '', screenKey };
     tabEl.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('.sd-tab-x')) { this.closeTab(tab); return; }
       this.select(tab);
@@ -269,7 +273,7 @@ export class TerminalView {
     return this.tabs.map((t) => {
       const term = t.term;
       const running = term?.foregroundLine ?? undefined;
-      const st: TabState = { cwd: t.shell?.cwd ?? '/home/user' };
+      const st: TabState = { cwd: t.shell?.cwd ?? '/home/user', screenKey: t.screenKey };
       if (t.main) st.main = true;
       if (t === this.active) st.active = true;
       const env = t.shell ? envDiff(t.shell.env, base) : undefined;

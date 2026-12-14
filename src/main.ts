@@ -945,8 +945,11 @@ async function main() {
   watchSessionFs(fs);
   startNetTally();
   await terminal.start();
-  // The prompt is up. Output before this is not a new desktop session (session.ts sets this).
-  (globalThis as { __tabcomputerArmSession?: () => void }).__tabcomputerArmSession?.();
+  // xterm parses the prompt asynchronously. Its onWriteParsed event follows
+  // the write callback. Count only later output as a new session, without
+  // holding boot or input for the parser.
+  const armSession = (globalThis as { __tabcomputerArmSession?: () => void }).__tabcomputerArmSession;
+  if (armSession) terminal.term.write('', () => queueMicrotask(armSession));
   fs.releaseKeyIndex();
   // The prompt is up: the next load of this tab is a normal one
   bootFinished();

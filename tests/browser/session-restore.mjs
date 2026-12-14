@@ -65,7 +65,7 @@ try {
   // 4. a terminal running the agent
   await page.evaluate(() => window.__shiroDesktopCtx.openTerminal({ cwd: '/home/user/proj' }));
   await page.waitForTimeout(800);
-  await type('!w.__used', 'codex --sandbox danger-full-access\r');
+  await type("w.id !== 'terminal' && !w.__used", 'codex --sandbox danger-full-access\r');
   const tracked = await page.waitForFunction(() => {
     const ar = window.__tabcomputer.agentResume;
     return window.__shiroDesktop.windows().some((w) => w.content?.activeTerminal && ar?.forTerminal(w.content.activeTerminal()));
@@ -77,10 +77,14 @@ try {
   // ── reload: one window, the main terminal fresh ──
   await boot();
   await page.waitForTimeout(1500);
+  const note = 'the output above is from before the page reloaded';
   const after = await terminals();
+  const saved = await page.evaluate(() => localStorage.getItem('tabcomputer-desktop-session'));
+  check(saved?.includes('sleep 300') && saved.includes(ID),
+    'the startup prompt does not overwrite the saved session after the first autosave interval');
   const main = after.find((t) => t.id === 'terminal');
   const cards = await page.evaluate(() => [...document.querySelectorAll('.sd-last-card')].map((c) => ({ title: c.dataset.title, status: c.dataset.status, kind: c.dataset.kind, cmd: c.dataset.cmd ?? '', acts: [...c.querySelectorAll('button')].map((b) => b.dataset.act) })));
-  check(after.length === 1 && main && main.cwd !== '/tmp' && main.foo === null && !main.screen.includes('hello-main') && !main.screen.includes('restored after reload'),
+  check(after.length === 1 && main && main.cwd !== '/tmp' && main.foo === null && !main.screen.includes('hello-main') && !main.screen.includes(note),
     `main terminal stays fresh (${main?.cwd}, FOO=${main?.foo})`);
   check(cards.some((c) => c.kind === 'terminal' && c.status === 'was running' && c.acts.includes('run')) && cards.some((c) => c.kind === 'agent' && c.status === 'can resume' && c.acts.includes('resume')) && cards.some((c) => c.cmd.startsWith('mdview')),
     `Last session lists the terminal, the agent and mdview (${JSON.stringify(cards)})`);
@@ -94,8 +98,10 @@ try {
   });
   await page.waitForTimeout(400);
   const viewed = (await terminals()).find((t) => t.id === 'terminal');
-  check(viewed && viewed.cwd === '/tmp' && viewed.foo === 'bar' && viewed.screen.includes('hello-main') && viewed.screen.includes('restored after reload'),
+  check(viewed && viewed.cwd === '/tmp' && viewed.foo === 'bar' && viewed.screen.includes('hello-main') && viewed.screen.split(note).length === 2,
     `View: directory, variable, scrollback, one note (${viewed?.cwd}, FOO=${viewed?.foo})`);
+  // Commit the new session before asking for the old second terminal.
+  await page.waitForFunction(prev => localStorage.getItem('tabcomputer-desktop-session') !== prev, saved, { timeout: 10000 });
   await page.evaluate(async () => {
     const card = [...document.querySelectorAll('.sd-last-card')].find((c) => /sleep 300/.test(c.dataset.title ?? ''));
     card?.querySelector('[data-act=view]')?.click();
@@ -111,6 +117,15 @@ try {
   });
   await page.waitForFunction(() => window.__shiroDesktop.windows().some((w) => w.appId === 'mdview'), null, { timeout: 15_000 }).catch(() => {});
   check(await page.evaluate(() => window.__shiroDesktop.windows().some((w) => w.appId === 'mdview')), 'Open brings the mdview window back');
+  await page.evaluate(async () => {
+    document.querySelector('.sd-last-card[data-kind=agent] [data-act=resume]')?.click();
+    await (document.querySelector('.sd-last')?.__job ?? Promise.resolve());
+  });
+  const resumed = await page.waitForFunction(id => window.__shiroDesktop.windows().some(w => {
+    const t = w.content?.activeTerminal?.();
+    return t?.shell.cwd === '/home/user/proj' && t.getBufferContent().includes('fake codex: resume') && t.getBufferContent().includes(id);
+  }), ID, { timeout: 10000 }).then(() => true, () => false);
+  check(resumed, 'Resume uses the saved agent session ID and working directory');
 
   // ── the preference off: nothing comes back ──
   await page.evaluate(() => window.__shiroDesktop.openApp('settings', { pane: 'appearance' }));
@@ -120,7 +135,7 @@ try {
   await boot();
   await page.waitForTimeout(2500);
   const off = await terminals();
-  check(off.length === 1 && off[0].cwd !== '/tmp' && !off[0].screen.includes('restored after reload')
+  check(off.length === 1 && off[0].cwd !== '/tmp' && !off[0].screen.includes(note)
     && !(await page.evaluate(() => window.__shiroDesktop.windows().some((w) => w.appId === 'mdview' || w.appId === 'settings' || w.appId === 'last-session'))),
   `with it off a reload restores nothing (${off.length} terminal, cwd ${off[0]?.cwd})`);
   check(!errors.length, `no page errors${errors.length ? `: ${errors.join('; ')}` : ''}`);

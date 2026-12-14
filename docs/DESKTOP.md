@@ -151,7 +151,7 @@ destroyed), and the next Terminal window adopts it again.
     and the actions on the right. No scrollback on the card.
   - A terminal: View opens it and draws its saved screen (the last 2000
     lines, folder, exported variables, secrets never stored) with one dim
-    "— restored after reload —". Resume starts a known-safe server
+    “the output above is from before the page reloaded”. Resume starts a known-safe server
     (`RESTARTABLE`: `serve`, `npm run dev`, `vite`, `python -m http.server`).
     Run starts any other command that was still going: as it was when short,
     else as `source /tmp/restore-N.sh` (the script is written only then).
@@ -168,7 +168,10 @@ destroyed), and the next Terminal window adopts it again.
     app's main window (`gui APP`, once per app). The window goes where it was.
   - Saved small in localStorage `tabcomputer-desktop-session` (on window
     changes, every 3 s while terminals print, at pagehide), scrollback in
-    IndexedDB `tabcomputer-session`; never a blocking write. The window opens
+    IndexedDB `tabcomputer-session`. Tracking starts after xterm parses the
+    prompt. Each terminal tab has its own key. While Last session is open,
+    autosave keeps the previous keys so View can still read any screen on
+    demand. The next full save after closing it drops those keys. The window opens
     after the first prompt. Not in safe mode, and not after a load that froze
     (the watchdog's wedge record; the main terminal says so), so a session
     that freezes on restore can't loop. `safe-mode reset-layout` forgets it.

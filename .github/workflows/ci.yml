@@ -75,6 +75,8 @@ jobs:
       - { name: page-capture, if: "${{ !cancelled() }}", run: 'node tests/browser/page-capture.mjs' }
       - { name: previews, if: "${{ !cancelled() }}", run: 'node tests/browser/previews.mjs http://localhost:5299 --shots "$SHOTS/previews"' }
       - { name: first-run, if: "${{ !cancelled() }}", run: 'node tests/browser/first-run.mjs http://localhost:5299 --shots "$SHOTS/first-run"' }
+      - { name: agent-activity, if: "${{ !cancelled() }}", run: 'node tests/browser/agent-activity.mjs http://localhost:5299/' }
+      - { name: session-restore, if: "${{ !cancelled() }}", run: 'node tests/browser/session-restore.mjs http://localhost:5299/?preinstall=manual' }
       - { name: phone-layout, if: "${{ !cancelled() }}", run: 'node tests/browser/phone-layout.mjs http://localhost:5299 --shots "$SHOTS/phone-layout"' }
       - { name: small-screens, if: "${{ !cancelled() }}", run: 'node tests/browser/small-screens.mjs http://localhost:5299 --shots "$SHOTS/small-screens"' }
       - { name: data-flow, if: "${{ !cancelled() }}", run: 'node tests/browser/data-flow.mjs http://app.localhost:5299/ --shots "$SHOTS/data-flow"' }

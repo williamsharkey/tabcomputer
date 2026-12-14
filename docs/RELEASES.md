@@ -6,7 +6,7 @@ session git proxy refuses tag pushes, so this file is the log. Newest first.
 
 | Build | Commit (main = deploy) | Date (UTC) | What shipped |
 |---|---|---|---|
-| 1069 | see `git log --grep "^Build 1069"` | 2026-12-14 | Preserve Claude permission prompts in frames, cut redraws and idle polling, trim idle workers and measure worker memory on demand. |
+| 1069 | see `git log --grep "^Build 1069"` | 2026-12-14 | Preserve Claude permission prompts in frames and terminal output across reloads, cut redraws and idle polling, trim idle workers and measure worker memory on demand. |
 | 1068 | see `git log --grep "^Build 1068"` | 2026-12-14 | The Codex download worker saves large executable blocks off the page so IndexedDB copies do not hold up typing. |
 | 1067 | see `git log --grep "^Build 1067"` | 2026-12-14 | Prepare the Claude module pack in a worker so typing and Codex launches stay responsive during background setup. |
 | 1066 | see `git log --grep "^Build 1066"` | 2026-12-14 | Codex starts directly from the AI agents dock or shell. Its first launch verifies and unpacks a pinned release in a worker. Subsequent launches reuse the versioned local cache. |

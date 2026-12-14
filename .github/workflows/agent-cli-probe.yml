@@ -1,0 +1,38 @@
+# Experiment for tabcomputer's agent CLI audit: which runtime each agent CLI's
+# linux-x64 build carries (Bun, Node SEA, Go, Rust), its size and startup, and
+# whether the open-source ones could build for WebAssembly or run on a Bun shim.
+name: agent-cli-probe
+on:
+  push:
+    branches: [experiment/agent-cli-probe]
+  workflow_dispatch:
+jobs:
+  binaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+      - run: sudo apt-get install -y -qq time bc >/dev/null
+      - name: classify
+        working-directory: probe
+        run: ./probe.sh; cat report.md files.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries
+          path: |
+            probe/*.md
+            probe/*.txt
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+      - name: build and grep
+        working-directory: probe
+        run: ./src-probe.sh; cat src-report.md
+      - uses: actions/upload-artifact@v4
+        with: { name: sources, path: probe/src-report.md }

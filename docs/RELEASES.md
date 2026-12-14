@@ -6,6 +6,7 @@ session git proxy refuses tag pushes, so this file is the log. Newest first.
 
 | Build | Commit (main = deploy) | Date (UTC) | What shipped |
 |---|---|---|---|
+| 1068 | see `git log --grep "^Build 1068"` | 2026-12-14 | The Codex download worker saves large executable blocks off the page so IndexedDB copies do not hold up typing. |
 | 1067 | see `git log --grep "^Build 1067"` | 2026-12-14 | Prepare the Claude module pack in a worker so typing and Codex launches stay responsive during background setup. |
 | 1066 | see `git log --grep "^Build 1066"` | 2026-12-14 | Codex starts directly from the AI agents dock or shell. Its first launch verifies and unpacks a pinned release in a worker. Subsequent launches reuse the versioned local cache. |
 | 1065 | see `git log --grep "^Build 1065"` | 2026-12-14 | Game Feed respects smaller pin limits after a resize. MCP request matching and tool exit status, offline diagnostics, optional worker requirement and manual preinstall. An agent mailbox and five on-demand guides. Git checks that a clone was saved and cleans up failed new clones. Package builds finish before they are offered. Preview scripts, navigation and cropped screenshots. Shell waits and profiling. Page heap warnings and pending write counts in doctor. Node fixes for Ink and Qwen, Claude search and download accounting. |

@@ -1819,6 +1819,26 @@ export class FileSystem {
     return Date.now().toString(36) + (this._blobSeq++).toString(36) + Math.floor(Math.random() * 0x100000000).toString(36);
   }
 
+  /** Reserve a fresh, unnamed file for a worker. Sync the reservation before
+   * handing it over. Release in finally, after the worker stops. An adopted
+   * blob has a new owner, so release drops only the temporary name. */
+  reserveBlob() {
+    if (!this._volumeId || this._lost) throw this._eio();
+    const id = this.newBlobId();
+    const key = WRITING_KEY + id;
+    this._blobs.set(key, id);
+    this._blobOwner.set(id, key);
+    this._saveBlobMap();
+    return {
+      stage: {
+        id, db: DB_NAME, version: DB_VERSION, store: STORE_NAME,
+        volumeKey: VOLUME_KEY, volume: this._volumeId, mapKey: BLOB_MAP_KEY, key,
+        prefix: BLOCK_KEY + id + '/', block: FileSystem.BLOCK,
+      },
+      release: () => this._noteBlob(key, null),
+    };
+  }
+
   private async _loadBlobMap(): Promise<void> {
     const rec = await this._request('readonly', store => store.get(BLOB_MAP_KEY) as IDBRequest<{ blobs?: [string, string][] } | undefined>);
     // Writes made before the load (none in practice: init runs first) win
@@ -2908,6 +2928,8 @@ export class FileSystem {
 
   async writeFile(path: string, data: Uint8Array | string, options?: {
     mode?: number;
+    /** Blocks of this exact buffer already saved by a worker under reserveBlob(). */
+    stagedBlob?: string;
     /** Modification (and access) time to record instead of now (the kernel writing back an open file). */
     times?: { mtime: number; mtimeNs?: number; atime?: number; atimeNs?: number };
     /** Made through an open file (the kernel's O_CREAT): its change event says so (FSChangeDetail.fd) */
@@ -2938,7 +2960,10 @@ export class FileSystem {
     let blob: string | undefined;
     // A big file under /tmp, while storage is full, stays one memory record.
     // Its blocks would be IndexedDB values, which is what a refused save is made of.
-    if (content.length >= FileSystem.BLOB_MIN && !this._tmpHeld(path)) {
+    if (options?.stagedBlob) {
+      blob = options.stagedBlob;
+      if (this._lost || this._blobOwner.get(blob) !== WRITING_KEY + blob) throw this._eio();
+    } else if (content.length >= FileSystem.BLOB_MIN && !this._tmpHeld(path)) {
       if (this._full) throw this._enospc(path);
       blob = this.newBlobId();
       this._queueBlocks(blob, content);

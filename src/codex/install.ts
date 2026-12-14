@@ -4,9 +4,10 @@ import { INTEGRITY, PATHS, SIZES, VERSION, type Files } from './release';
 export const ROOT = '/var/cache/tabcomputer/codex/' + VERSION + '-linux-x64';
 const ready = ROOT + '/.ready';
 type Say = (message: string) => void;
-type Download = (signal: AbortSignal, say: Say) => Promise<Files>;
+type Stages = Record<keyof Files, ReturnType<FileSystem['reserveBlob']>['stage']>;
+type Download = (signal: AbortSignal, say: Say, stages: Stages) => Promise<Files>;
 
-function download(signal: AbortSignal, say: Say): Promise<Files> {
+function download(signal: AbortSignal, say: Say, stages: Stages): Promise<Files> {
   const worker = new Worker(new URL('./install-worker.ts', import.meta.url), { type: 'module' });
   let cancel: () => void;
   const result = new Promise<Files>((resolve, reject) => {
@@ -19,7 +20,7 @@ function download(signal: AbortSignal, say: Say): Promise<Files> {
       else if (data.files) resolve(data.files);
       else reject(new Error(data.error));
     };
-    worker.postMessage('start');
+    worker.postMessage(stages);
   });
   return result.finally(() => {
     signal.removeEventListener('abort', cancel);
@@ -61,20 +62,23 @@ async function install(fs: FileSystem, signal: AbortSignal, say: Say, get: Downl
   if (offline) throw new Error('This offline guest has no cached Codex release.');
   signal.throwIfAborted();
   say(`Downloading Codex ${VERSION} from npm (157 MB)…`);
-  const files = await get(signal, say);
-  signal.throwIfAborted();
-  say('Saving Codex for later launches…');
-  await fs.mkdir(ROOT, { recursive: true });
-  await fs.unlink(ready).catch(() => {});
   const written: string[] = [];
+  const reservations = PATHS.map(() => fs.reserveBlob());
   try {
+    await save(fs, signal);
+    signal.throwIfAborted();
+    const stages = Object.fromEntries(PATHS.map((path, i) => [path, reservations[i].stage])) as Stages;
+    const files = await get(signal, say, stages);
+    signal.throwIfAborted();
+    await fs.mkdir(ROOT, { recursive: true });
+    await fs.unlink(ready).catch(() => {});
     for (const path of PATHS) {
       signal.throwIfAborted();
       const dest = ROOT + '/' + path;
       await fs.mkdir(dest.slice(0, dest.lastIndexOf('/')), { recursive: true });
-      // Transfer ownership of the entire buffer. FileSystem commits views in
-      // 1 MiB blocks over many turns, without another synchronous 300 MB copy.
-      await fs.writeFile(dest, files[path], { mode: 0o755 });
+      // The worker committed the blocks and transferred the same bytes for
+      // the first launch. Publishing the file only queues its metadata.
+      await fs.writeFile(dest, files[path], { mode: 0o755, stagedBlob: stages[path].id });
       written.push(dest);
     }
     await save(fs, signal);
@@ -84,6 +88,8 @@ async function install(fs: FileSystem, signal: AbortSignal, say: Say, get: Downl
   } catch (error) {
     for (const file of [ready, ...written]) await fs.unlink(file).catch(() => {});
     throw error;
+  } finally {
+    for (const reservation of reservations) reservation.release();
   }
 }
 

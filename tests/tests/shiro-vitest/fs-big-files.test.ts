@@ -1,3 +1,4 @@
+import { stageBlocks } from '@shiro/fs-stage';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { FileSystem } from '@shiro/filesystem';
 import { openInode, RegularFile } from '@shiro/kernel/fd';
@@ -24,6 +25,40 @@ describe('FileSystem big files', { timeout: 60_000 }, () => {
   }
   const blocksOf = (recs: Map<string, any>, id: string) => [...recs.keys()].filter((k) => k.startsWith(`\u0001b/${id}/`));
   async function fresh(): Promise<FileSystem> { const fs = new FileSystem(); await fs.init(); return fs; }
+
+  it('adopts worker blocks without queueing another copy and reads every byte after reload', async () => {
+    const fs = await fresh();
+    const { stage, release } = fs.reserveBlob();
+    await fs.sync();
+    const bytes = pattern(20123);
+    await stageBlocks(stage, bytes);
+    await fs.writeFile('/tmp/staged', bytes, { mode: 0o755, stagedBlob: stage.id });
+    release();
+    expect(blocksOf((fs as any)._dirty, stage.id)).toHaveLength(0);
+    expect(blocksOf(await stored(fs), stage.id)).toHaveLength(20);
+    const other = await fresh();
+    expect(await other.readFile('/tmp/staged')).toEqual(bytes);
+    await other.unlink('/tmp/staged');
+    expect(blocksOf(await stored(other), stage.id)).toHaveLength(0);
+  });
+
+  it('rejects an expired reservation or a different disk and discards interrupted writes', async () => {
+    const fs = await fresh();
+    const { stage, release } = fs.reserveBlob();
+    await fs.sync();
+    const bytes = pattern(12555);
+    await expect(stageBlocks({ ...stage, volume: 'different' }, bytes)).rejects.toThrow();
+    expect(blocksOf(await stored(fs), stage.id)).toHaveLength(0);
+    await stageBlocks(stage, bytes);
+    release();
+    expect(blocksOf(await stored(fs), stage.id)).toHaveLength(0);
+    await expect(stageBlocks(stage, bytes)).rejects.toThrow();
+    await expect(fs.writeFile('/tmp/stale', bytes, { stagedBlob: stage.id })).rejects.toThrow();
+    const abandoned = fs.reserveBlob();
+    await fs.sync();
+    await stageBlocks(abandoned.stage, bytes);
+    expect(blocksOf(await stored(await fresh()), abandoned.stage.id)).toHaveLength(0);
+  });
 
   it('writeFile stores a big file as blocks, read back by a new instance', async () => {
     const fs = await fresh();

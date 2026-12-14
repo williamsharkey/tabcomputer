@@ -1,6 +1,6 @@
 import { Command, CommandContext } from '../index';
 import { runNode } from './node-run';
-import { nodeWorkerMode } from '../../node-worker/boot';
+import { nodeWorkerAvailable, workerRequiredButUnavailable } from '../../node-worker/boot';
 
 /**
  * node: A Node.js-like command that executes JS files from the virtual filesystem.
@@ -22,8 +22,8 @@ export const nodeCmd: Command = {
     // As a kernel guest in a Worker (src/node-worker) where the page can, unless this is that
     // guest or TABCOMPUTER_NODE_WORKER=0; otherwise in the page. A terminal without a pty
     // (no keys for a guest to read) keeps it in the page, as boot.ts's nodeKernelProgram does.
-    const terminal = ctx.terminal as { tty?: unknown } | undefined;
-    if (!(ctx as any).nodeGuest && nodeWorkerMode(ctx.env) && !(terminal && !terminal.tty)) {
+    if (!(ctx as any).nodeGuest && workerRequiredButUnavailable(ctx)) return 1;
+    if (!(ctx as any).nodeGuest && nodeWorkerAvailable(ctx.env, ctx.terminal)) {
       const host = await import('../../node-worker/host');
       return host.runNodeInWorker(ctx);
     }

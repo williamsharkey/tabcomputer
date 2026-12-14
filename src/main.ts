@@ -115,7 +115,8 @@ import { getShiroOrigin } from './utils/shiro-origin';
 import { oauthCallbackRequest } from './oauth-flows';
 import { logIsolationStatus } from './utils/isolation';
 import { requestPersistentStorage, setActiveFileSystem, storageInfo } from './storage';
-import { installNodeWorkerBoot } from './node-worker/boot';
+import { manualPreinstall, withOfflineDoctor } from './commands/doctor-offline';
+import { installNodeWorkerBoot, workerRequiredButUnavailable } from './node-worker/boot';
 import { bootStarted, bootFinished, bootStep, safeMode } from './safe-mode';
 import { safeModeCmd } from './commands/safe-mode';
 import { JAVAC_USED_KEY, javacPrestartWanted, scheduleJavacPrestart } from './java-defaults';
@@ -297,8 +298,11 @@ async function main() {
   registerCommand(commands, globCmd, 'src/commands/glob.ts');
   registerCommand(commands, jsEvalCmd, 'src/commands/jseval.ts');
   // Lazy: node-compat (~150 KB) loads with the first node script
-  registerCommand(commands, lazyCommand('node', 'Execute JavaScript files (browser JS VM)',
-    () => import('./commands/jseval/node-cmd').then(m => m.nodeCmd)), 'src/commands/jseval.ts');
+  const lazyNode = lazyCommand('node', 'Execute JavaScript files (browser JS VM)',
+    () => import('./commands/jseval/node-cmd').then(m => m.nodeCmd));
+  registerCommand(commands, { ...lazyNode, async exec(ctx) {
+    return workerRequiredButUnavailable(ctx) ? 1 : lazyNode.exec(ctx);
+  } }, 'src/commands/jseval.ts');
   // Lazy (out of the boot bundle): npm, upload/download/shiro, hc, remote, cw
   registerCommand(commands, lazyCommand('npm', 'Browser-native package manager for Node.js packages',
     () => import('./commands/npm').then(m => m.npmCmd)), 'src/commands/npm.ts');
@@ -589,10 +593,10 @@ async function main() {
     () => import('./commands/game').then(m => m.gameCmd)), 'src/commands/game.ts');
   registerCommand(commands, lazyCommand('dataflow', 'How your data flows: what leaves this tab, by which path, and what the server can read',
     () => import('./commands/dataflow').then(m => m.dataflowCmd)), 'src/commands/dataflow.ts');
-  registerCommand(commands, lazyCommand('doctor', 'Check this tab (deploy, browser, engine, network, sign-ins, storage) for a bug report',
-    () => import('./commands/doctor').then(m => m.doctorCmd)), 'src/commands/doctor.ts');
-  registerCommand(commands, lazyCommand('tabinfo', 'Same as doctor',
-    () => import('./commands/doctor').then(m => m.tabinfoCmd)), 'src/commands/doctor.ts');
+  registerCommand(commands, withOfflineDoctor(lazyCommand('doctor', 'Check this tab (deploy, browser, engine, network, sign-ins, storage) for a bug report',
+    () => import('./commands/doctor').then(m => m.doctorCmd))), 'src/commands/doctor.ts');
+  registerCommand(commands, withOfflineDoctor(lazyCommand('tabinfo', 'Same as doctor',
+    () => import('./commands/doctor').then(m => m.tabinfoCmd))), 'src/commands/doctor.ts');
   registerCommand(commands, lazyCommand('scp', 'Copy files over WebRTC',
     () => import('./commands/scp').then(m => m.scpCmd)), 'src/commands/scp.ts');
 
@@ -1113,6 +1117,9 @@ async function main() {
       void import('./commands/remote').then(m => m.startRemoteWithCode(persistedCode, terminal));
     }
   }
+
+  // An embedded terminal can defer optional downloads and warm-up until first use.
+  if (manualPreinstall()) return;
 
   // Prebuilt packages installed at a build the index marks broken are
   // upgraded in the background (pkg-manager.ts upgradeBrokenPackages)

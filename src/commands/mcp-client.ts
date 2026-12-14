@@ -1,12 +1,12 @@
 /**
- * MCP Streamable HTTP client — connects Shiro to external MCP servers.
+ * MCP Streamable HTTP client — connects tabcomputer to external MCP servers.
  * Uses fetch() POST with JSON-RPC 2.0 to any MCP server endpoint.
  *
  * Subcommands:
  *   mcp connect <url>        — Initialize session, list tools
  *   mcp disconnect [url]     — Close session
  *   mcp tools [url]          — List tools on a connection
- *   mcp call <tool> [json]   — Call a tool, print result
+ *   mcp call [--json] <tool> [args]   — Call a tool, print result
  *   mcp status               — Show all active connections
  */
 
@@ -48,72 +48,99 @@ async function jsonRpcRequest(
 ): Promise<{ result: unknown; sessionId: string | null }> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'Accept': 'application/json',
+    'Accept': 'application/json, text/event-stream',
   };
   if (sessionId) {
     headers['Mcp-Session-Id'] = sessionId;
   }
 
+  const id = nextId++;
   const body = JSON.stringify({
     jsonrpc: '2.0',
-    id: nextId++,
+    id,
     method,
     ...(params !== undefined ? { params } : {}),
   });
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30_000);
-  let resp: Response;
   try {
-    resp = await fetch(url, { method: 'POST', headers, body, signal: controller.signal });
-  } catch (err: any) {
-    clearTimeout(timeout);
-    if (err.name === 'AbortError') throw new Error('Request timed out (30s)');
+    const resp = await fetch(url, { method: 'POST', headers, body, signal: controller.signal });
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '');
+      throw new Error(`HTTP ${resp.status}: ${text.slice(0, 200)}`);
+    }
+    const eventStream = /^text\/event-stream\b/i.test(resp.headers.get('content-type') || '');
+    const message = eventStream ? await eventReply(resp, id, controller.signal) : await resp.json();
+    if (!isReply(message, id)) throw new Error(`No matching response for request ${id}`);
+    if (message.error) throw new Error(`MCP error ${message.error.code}: ${message.error.message}`);
+    return { result: message.result, sessionId: resp.headers.get('Mcp-Session-Id') || sessionId || null };
+  } catch (err) {
+    if (controller.signal.aborted) throw new Error('Request timed out (30s)');
     throw err;
+  } finally { clearTimeout(timeout); }
+}
+
+type Reply = { result?: unknown; error?: { code: number; message: string } };
+function isReply(value: any, id: number): value is Reply {
+  return value?.id === id && ('result' in value || !!value.error);
+}
+
+// A stream can stay open for notifications after our response. Keep only
+// the current event, decode across byte boundaries and release the reader
+// as soon as the matching result or error arrives.
+async function eventReply(resp: Response, id: number, signal: AbortSignal): Promise<Reply> {
+  const reader = resp.body?.getReader();
+  if (!reader) throw new Error('Missing MCP response body');
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal.addEventListener('abort', cancel, { once: true });
+  const decoder = new TextDecoder();
+  const limit = 8 * 1024 * 1024;
+  let line = '', data = '', cr = false;
+  function consume(): Reply | undefined {
+    const current = line;
+    line = '';
+    if (current) {
+      if (current === 'data' || current.startsWith('data:')) data += current.slice(5).replace(/^ /, '') + '\n';
+      return;
+    }
+    if (!data) return;
+    const event = data;
+    data = '';
+    try {
+      const json = JSON.parse(event);
+      if (isReply(json, id)) return json;
+    } catch { /* non-JSON keepalive */ }
   }
-  clearTimeout(timeout);
-
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => '');
-    throw new Error(`HTTP ${resp.status}: ${text.slice(0, 200)}`);
-  }
-
-  const newSessionId = resp.headers.get('Mcp-Session-Id') || sessionId || null;
-
-  const contentType = resp.headers.get('content-type') || '';
-  if (contentType.includes('text/event-stream')) {
-    // Parse SSE — collect all JSON-RPC messages, return the response (has id)
-    const text = await resp.text();
-    const lines = text.split('\n');
-    const messages: Record<string, unknown>[] = [];
-    for (const line of lines) {
-      if (line.startsWith('data: ')) {
-        try {
-          messages.push(JSON.parse(line.slice(6)));
-        } catch { /* skip non-JSON lines */ }
+  try {
+    for (;;) {
+      signal.throwIfAborted();
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      const chunk = decoder.decode(value, { stream: !done });
+      let start = cr && chunk.startsWith('\n') ? 1 : 0;
+      if (chunk.length) cr = chunk.endsWith('\r');
+      for (let i = start; i <= chunk.length; i++) {
+        if (i < chunk.length && chunk[i] !== '\r' && chunk[i] !== '\n') continue;
+        if (line.length + data.length + i - start > limit) throw new Error('MCP event exceeds 8 MiB');
+        line += chunk.slice(start, i);
+        if (i === chunk.length) break;
+        const reply = consume();
+        if (reply) return reply;
+        if (chunk[i] === '\r' && chunk[i + 1] === '\n') i++;
+        start = i + 1;
+      }
+      if (done) {
+        const last = consume() ?? consume();
+        if (last) return last;
+        throw new Error(`No matching response for request ${id}`);
       }
     }
-    // Find the JSON-RPC response (has 'id' field matching our request)
-    const response = messages.find(m => 'id' in m && 'result' in m) as Record<string, unknown> | undefined;
-    if (response) {
-      return { result: response.result, sessionId: newSessionId };
-    }
-    // Check for error response
-    const errResp = messages.find(m => 'id' in m && 'error' in m) as Record<string, unknown> | undefined;
-    if (errResp) {
-      const err = errResp.error as Record<string, unknown>;
-      throw new Error(`MCP error ${err.code}: ${err.message}`);
-    }
-    // Fallback: return last message
-    return { result: messages[messages.length - 1] ?? null, sessionId: newSessionId };
+  } finally {
+    signal.removeEventListener('abort', cancel);
+    cancel();
+    reader.releaseLock();
   }
-
-  const json = await resp.json() as Record<string, unknown>;
-  if (json.error) {
-    const err = json.error as Record<string, unknown>;
-    throw new Error(`MCP error ${err.code}: ${err.message}`);
-  }
-  return { result: json.result, sessionId: newSessionId };
 }
 
 async function mcpConnect(url: string): Promise<{ conn: MCPConnection; output: string }> {
@@ -195,7 +222,7 @@ export const mcpCmd: Command = {
         '  connect <url>        Connect to an MCP server\n' +
         '  disconnect [url]     Disconnect from a server\n' +
         '  tools [url]          List tools (all or for a specific server)\n' +
-        '  call <tool> [json]   Call a tool with optional JSON arguments\n' +
+        '  call [--json] <tool> [args]   Call a tool (status 2 for tool errors, 1 for request failures)\n' +
         '  status               Show all active connections\n' +
         '\n' +
         'Note: Only works with CORS-enabled MCP servers (e.g. *.shiro.computer).\n' +
@@ -276,9 +303,12 @@ export const mcpCmd: Command = {
     }
 
     if (sub === 'call') {
-      const toolName = ctx.args[1];
+      const argv = ctx.args.slice(1);
+      const json = argv[0] === '--json' || argv.at(-1) === '--json';
+      if (json) argv.splice(argv[0] === '--json' ? 0 : -1, 1);
+      const toolName = argv.shift();
       if (!toolName) {
-        ctx.stderr = 'Usage: mcp call <tool> [json-args]\n';
+        ctx.stderr = 'Usage: mcp call [--json] <tool> [json-args]\n';
         return 1;
       }
 
@@ -289,7 +319,7 @@ export const mcpCmd: Command = {
       }
 
       let args: Record<string, unknown> = {};
-      const jsonStr = ctx.args.slice(2).join(' ');
+      const jsonStr = argv.join(' ');
       if (jsonStr) {
         try {
           args = JSON.parse(jsonStr);
@@ -310,18 +340,17 @@ export const mcpCmd: Command = {
         if (resp.sessionId) conn.sessionId = resp.sessionId;
 
         const result = resp.result as Record<string, unknown> | undefined;
-        if (result && Array.isArray(result.content)) {
-          // Standard MCP tool result with content array
-          for (const item of result.content as Array<Record<string, unknown>>) {
-            if (item.type === 'text') {
-              ctx.stdout += (item.text as string) + '\n';
-            } else {
-              ctx.stdout += JSON.stringify(item, null, 2) + '\n';
-            }
-          }
-        } else {
-          ctx.stdout = JSON.stringify(resp.result, null, 2) + '\n';
+        const failed = result?.isError === true;
+        const content = Array.isArray(result?.content) ? result.content : [];
+        const text = content.length ? content.map(item =>
+          item?.type === 'text' ? item.text : JSON.stringify(item, null, 2)).join('\n')
+          : JSON.stringify(result, null, 2);
+        if (json) ctx.stdout = JSON.stringify(result) + '\n';
+        if (failed) {
+          ctx.stderr = `Tool ${toolName} failed: ${text}\n`;
+          return 2;
         }
+        if (!json) ctx.stdout = text + '\n';
         return 0;
       } catch (err: unknown) {
         ctx.stderr = `Tool call failed: ${(err as Error).message}\n`;

@@ -23,6 +23,16 @@ export function nodeWorkerMode(env: Record<string, string | undefined>): boolean
   return !!factory || (typeof Worker !== 'undefined' && typeof window !== 'undefined');
 }
 
+export function nodeWorkerAvailable(env: Record<string, string | undefined>, terminal?: unknown): boolean {
+  return nodeWorkerMode(env) && (!terminal || !!(terminal as { tty?: unknown }).tty);
+}
+
+export function workerRequiredButUnavailable(ctx: { env: Record<string, string>; terminal?: unknown; stderr: string }): boolean {
+  if (ctx.env.TABCOMPUTER_REQUIRE_WORKER !== '1' || nodeWorkerAvailable(ctx.env, ctx.terminal)) return false;
+  ctx.stderr += 'A Node worker is required. Use a cross-origin isolated page with SharedArrayBuffer and a terminal with a pty. Check doctor --offline --json and TABCOMPUTER_NODE_WORKER.\n';
+  return true;
+}
+
 const installed = new WeakSet<Kernel>();
 
 /**
@@ -55,9 +65,7 @@ export function installNodeWorkerBoot(kernel: Kernel): void {
  * child of the shell that runs it. Null otherwise (the builtin runs).
  */
 export function nodeKernelProgram(env: Record<string, string | undefined>, name: string, args: string[], terminal?: unknown): { argv: string[]; run: Runner } | null {
-  if (name !== 'node' || !nodeWorkerMode(env)) return null;
-  // A terminal with no pty behind it (a stand-in that takes text) isn't a kernel program's: the builtin's
-  if (terminal && !(terminal as { tty?: unknown }).tty) return null;
+  if (name !== 'node' || !nodeWorkerAvailable(env, terminal)) return null;
   return {
     argv: ['node', ...args],
     run: async (proc, kernel) => {

@@ -28,6 +28,7 @@ import {
   isClaudeCodeInstalled,
 } from '../claude-code-version';
 import { activeProfile } from '../profile';
+import { workerRequiredButUnavailable } from '../node-worker/boot';
 
 // Flags that make Claude print something and exit instead of starting a session
 const INFO_FLAGS = new Set(['-v', '--version', '-h', '--help']);
@@ -278,6 +279,7 @@ export const claudeCmd: Command = {
   description: 'Run Claude Code (installed automatically; it signs itself in)',
   async exec(ctx) {
     const args = [...ctx.args];
+    if (workerRequiredButUnavailable(ctx)) return 1;
     // The build: --npm/--native/--x86/--vm first (or after `install`), then CLAUDE_X86=1 /
     // CLAUDE_NATIVE=0/1, then the profile. The native build runs as --vm (its JavaScript
     // on this page's engine) unless --x86/--native or CLAUDE_X86=1 asks for the emulator.

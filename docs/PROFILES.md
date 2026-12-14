@@ -60,6 +60,45 @@ Both profiles turn every shim on today. That is what the code did before
 profiles: none of these were per host. A product changes behavior by editing
 its `profile.json`, not code.
 
+## Starting a terminal on demand
+
+Open `/?ui=terminal&preinstall=manual` to defer optional CLI and package
+preparation, Java warm-up and GUI snapshot refresh. The choice applies to
+this page load. Explicit launches can still install what they need.
+
+Set `TABCOMPUTER_REQUIRE_WORKER=1` for a Node or Claude command that must
+stay off the main thread. If a worker is unavailable the command fails before
+launch, and the shell stays usable. Check cross-origin isolation, frame
+delegation, `SharedArrayBuffer`, the terminal pty and `TABCOMPUTER_NODE_WORKER`.
+The default remains page execution where Node cannot use a worker.
+
+`doctor --embed --offline --json` returns a version 1 JSON object. The report
+uses local measurements only. It does not load an agent or contact a provider.
+
+| Field | Contents |
+|---|---|
+| `build` | Build number as a string |
+| `bootMs` | Terminal and desktop preparation times in milliseconds, or null if unmeasured |
+| `capabilities` | Isolation, shared memory, Worker support and blocking mode |
+| `runtime` | Execution modes for Node, Claude VM, WASI, x86 and Pyodide |
+| `storage` | State, byte estimates (null when unavailable) and pending write and byte counts |
+| `policy` | Guest, network restriction, ephemeral storage, manual preinstall and required-worker flags |
+| `localMcp` | `unavailable` without a port, `ok` on a matching reply, `unreachable` on failure or timeout |
+
+A host integration can register a dedicated local diagnostic port with
+`setDiagnosticPort` in `src/commands/doctor-offline.ts`. Only a JSON-RPC
+`ping` is sent and the report omits the response payload. Clear the port
+with `setDiagnosticPort(null)` on disconnect.
+
+### MCP client
+
+`mcp call [--json] TOOL [ARGS]` returns 0 for success, 2 for a tool result
+with `isError: true`, and 1 for a failed request. Diagnostics go to stderr.
+With `--json`, stdout carries the original tool result, including an error
+result. The HTTP client matches JSON-RPC IDs and releases an event stream
+on the matching reply. Each event is limited to 8 MiB of decoded text and
+the 30-second request deadline includes the response body.
+
 ## Engine vs profile
 
 Everything under `src/` is the engine: the kernel, filesystem, shell,

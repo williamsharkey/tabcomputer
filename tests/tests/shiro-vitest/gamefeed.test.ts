@@ -41,6 +41,16 @@ describe('Game Feed', () => {
     }
   });
 
+  it('does not bring excess pins back as favorites when a desktop grid shrinks to a phone', () => {
+    const s = F.emptyState();
+    refresh(s, 12, 1);
+    const [a, b, c, d] = F.current(s).filter(x => x.kind === 'game');
+    a.pinned = 1; b.pinned = 2; c.pinned = 3;
+    c.heart = 10; d.heart = 5;
+    expect(F.keepers(s, 6).map(x => x.id)).toEqual([a.id, b.id, d.id]);
+    expect(F.keepers(s, 12).map(x => x.id)).toEqual([a.id, b.id, c.id, d.id]);
+  });
+
   it('keeps pins first, then the latest hearts; thumbs-down never stays; plain cells go', () => {
     const s = F.emptyState();
     refresh(s, 12, 3);

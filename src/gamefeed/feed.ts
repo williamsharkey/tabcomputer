@@ -87,7 +87,9 @@ export function keepers(s: FeedState, n: number): Cell[] {
   const { keep, pins } = limits(n);
   const live = current(s).filter((c) => !c.down);
   const pinned = live.filter((c) => c.pinned).sort((a, b) => a.pinned! - b.pinned!).slice(0, pins);
-  const rest = live.filter((c) => !pinned.includes(c) && (c.heart || c.typed))
+  // A smaller grid may have fewer pin slots. Overflow pins stay in history
+  // and must not take another slot through a heart.
+  const rest = live.filter((c) => !c.pinned && (c.heart || c.typed))
     .sort((a, b) => Math.max(b.heart ?? 0, b.typed ?? 0) - Math.max(a.heart ?? 0, a.typed ?? 0));
   // typed prompts no longer on screen (typed in an older generation) come back too
   const typedElsewhere = Object.values(s.cells).filter((c) => c.typed && !c.down && !live.includes(c)).sort((a, b) => b.typed! - a.typed!).slice(0, 4);

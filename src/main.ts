@@ -54,6 +54,7 @@ import { psCmd, killCmd } from './commands/ps';
 import { htmlCmd, imgCmd } from './commands/html';
 import { dougCmd } from './commands/doug';
 import { becomeCmd, unbecomeCmd, getBecomeConfig, activateBecomeMode, deactivateBecomeMode, startBecomeServer } from './commands/become';
+import { agentCmd } from './commands/agent';
 import { pageCmd } from './commands/page';
 import { titleCmd } from './commands/title';
 
@@ -376,6 +377,7 @@ async function main() {
     () => import('./commands/app').then(m => m.appCmd)), 'src/commands/app.ts');
   registerCommand(commands, lazyCommand('link', 'A link from what you did in this tab: the commands that got here, in one address',
     () => import('./commands/link').then(m => m.linkCmd)), 'src/commands/link.ts');
+  registerCommand(commands, agentCmd, 'src/commands/agent.ts');
   registerCommand(commands, pageCmd, 'src/commands/page.ts');
   registerCommand(commands, titleCmd, 'src/commands/title.ts');
   registerCommand(commands, desktopCmd, 'src/commands/desktop.ts');

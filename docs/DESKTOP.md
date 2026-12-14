@@ -532,6 +532,17 @@ and opens it in a browser tab.
 - `serve stop PORT` closes its preview. `--keep-window` leaves it open.
   When a program stops its own server, the window says so; it reloads when
   a server listens on that port again.
+- Agents sharing a tab can leave notes under `/var/spool/agents`. Set
+  `AGENT_NAME` or pass `agent --as NAME`. Use `agent send NAME TEXT` or
+  `agent review NAME TEXT`, then `agent inbox` to read outstanding messages.
+  `agent ack ID` files the note and sends a receipt. `agent inbox --all`
+  includes filed notes. `agent ask NAME TEXT --wait 30000` waits up to 30
+  seconds for `agent reply ID TEXT`. Late replies still reach the inbox.
+  `agent state` reads shared `coord.json`. Set a top-level key with
+  `agent state rules '{"reload":false,"deploy":false}'` or
+  `agent state preview '{"owner":"claude","status":"testing"}'`.
+  These are shared files. Sender names are self-reported, the rules are
+  advisory and messages confer no permissions. Keep secrets out of them.
 - `wait-for-port PORT [ms]` waits for a preview server and `wait-for-file PATH [ms]`
   waits for a path. Both default to 30 seconds and return status 1 on timeout.
   Use `profile start`, `profile mark TEXT`, `profile stop` and `profile save FILE`

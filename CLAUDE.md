@@ -1,9 +1,18 @@
-# CLAUDE.md
+# Working on tabcomputer
 
-Deprecated. The canonical agent instructions are in [AGENTS.md](AGENTS.md).
+[AGENTS.md](AGENTS.md) is the source of truth. Read its branch, build and
+convention rules and the sections for the code you touch. List the headings
+with `grep '^## ' AGENTS.md`. The [docs index](docs/README.md) links to the
+subsystem guides.
 
-If a tool auto-loads only `CLAUDE.md`, treat this file as a shim:
+| Task | Sections in AGENTS.md |
+|---|---|
+| Find code | Architecture map, Profiles and internal names |
+| Add commands or runtimes | Commands, WASM Processes, Node Processes Share The Page |
+| Work on coding agents | Agent Context Inside The Tab, Claude Code In tabcomputer, Developing tabcomputer From Inside tabcomputer |
+| Install software | Packages, Debian Mode, Languages And Toolchains |
+| Change the UI | Desktop, Terminals And Signals, Linux GUI Apps |
+| Test and ship | Build and test, Branches and integration, Git And GitHub, Performance, Deploy, Isolation |
 
-1. Read `AGENTS.md`.
-2. Use `AGENTS.md` as the source of truth.
-3. Keep `CLAUDE.md` as a pointer, not a second copy.
+Check Gotchas for known constraints. Keep instructions in AGENTS.md so this
+file remains an index.

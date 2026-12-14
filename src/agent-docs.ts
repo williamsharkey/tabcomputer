@@ -102,6 +102,53 @@ export function buildAgentsMd(ctx: ShiroRuntimeContext): string {
   const name = p.name;
   const site = p.brand?.domain ?? 'shiro.computer';
   const source = SOURCE[p.id] ?? SOURCE.tabcomputer;
+  return `# AGENTS.md
+
+You are on ${name} (${site}): a computer that lives in a browser tab. You are a
+coding agent inside it. The kernel, filesystem, shell and programs all run in
+this page; there is no VM or server-side machine behind it.
+
+## This boot
+
+${bootSection(ctx, name)}
+
+## Orient yourself
+
+Run \`doctor\` first for the build, storage, kernel and network state.
+Use \`doctor --agents\` for agent runtime checks. To identify your Claude Code build,
+run \`echo $TABCOMPUTER_CLAUDE_BUILD $TABCOMPUTER_CLAUDE_VERSION\`.
+
+- You have a bash-compatible shell, builtins including git and gh, a Node runtime,
+  WebAssembly and x86-64 Linux programs. Use \`ps\` and \`kill PID\` for stuck jobs.
+- Home is /home/user. Files persist in this browser on this exact site. A different
+  hostname has separate files and sessions. Save work before a reload or close,
+  which ends all processes. Check \`doctor\` for pending writes. Keep backups.
+- The tab shares CPU and memory. Run one apt install or build at a time. Use
+  at most one subagent and four parallel tool calls. Run gh and curl in sequence.
+- In Claude's Bash tool a command containing a here-doc or redirect can leave
+  other programs waiting on stdin. Wrap a command that needs no input as
+  \${ cmd; } </dev/null\`.
+- Start servers in the background with output redirected. Use \`wait-for-port PORT\`,
+  \`serve open PORT\`, then \`page :PORT snap\` or \`page :PORT shot\` to check the UI.
+- Keep credentials private. Never print tokens. Report bugs at ${source}/issues
+  with steps, expected and actual results and relevant redacted diagnostics.
+
+## On-demand guides
+
+Read the relevant \`~/.claude/skills/tabcomputer-NAME/SKILL.md\` as needed.
+Use \`web-testing\` for preview actions, screenshots and HMR, \`install\` for
+packages and toolchains, \`debug\` for known issues and troubleshooting,
+\`hotswap\` to change this tab without reloading, and \`dev\` for repository
+layout and conventions. Source lives at ${source}. Use \`hotswap checkout\`
+for this build's source.
+`;
+}
+
+export function buildAgentSkills(): Record<string, string> {
+  const p = activeProfile();
+  const name = p.name;
+  const site = p.brand?.domain ?? 'shiro.computer';
+  const source = SOURCE[p.id] ?? SOURCE.tabcomputer;
   const claude = p.shims.claude === 'native'
     ? `- Plain \`claude\` runs Anthropic's native build's own JavaScript on this page's JS
   engine (\`--vm\`). ${name} prepares a pinned release in the background after the
@@ -118,58 +165,38 @@ export function buildAgentsMd(ctx: ShiroRuntimeContext): string {
 - \`claude install --native\` downloads Anthropic's native build (about 240 MB). Then
   \`claude --vm\` runs its JavaScript on this page's JS engine, and \`claude --x86\` runs
   the binary in the x86-64 emulator, which is much slower.`;
-  return `# AGENTS.md
+  const skills: Record<string, string> = {};
+  const add = (suffix: string, description: string, body: string) => {
+    const id = 'tabcomputer-' + suffix;
+    skills[`/home/user/.claude/skills/${id}/SKILL.md`] = `---\nname: ${id}\ndescription: ${description}\n---\n\n${body.trim()}\n`;
+  };
+  add('web-testing', 'Serve, drive, inspect and screenshot a web app in a tabcomputer preview.', `
+## Web previews
 
-You are on ${name} (${site}): a computer that lives in a browser tab. You are a
-coding agent inside it. The kernel, filesystem, shell and programs all run in
-this page; there is no VM or server-side machine behind it.
+- Web apps: \`npm create vite@latest app -- --template react\`, \`npm i\`, \`npm run dev\`,
+  then \`serve open 5173\` shows it in a preview window with hot reload.
+- \`serve DIR\` serves a folder in a preview window; a program that \`listen()\`s on
+  a port is served the same way. Both are reachable only from this tab.
+- \`page :PORT text|click|input|eval ...\` drives that page, so you can test a UI
+  without a browser automation tool. \`page :PORT snap\` lists controls with refs;
+  targets accept refs (e3), CSS, text=Save or role=button[name="Save"].
+- \`page :PORT run steps.js\` or pipe trusted JS to \`page :PORT run -\`.
+  Await each helper, e.g. \`await goto('/'); await fill('#name','Ada'); await click('button'); await expect('h1', /Ada/); await shot();\`
+  Also available are text, waitFor, snap and reload. First failure stops the run.
+- \`wait-for-port PORT [ms]\` and \`wait-for-file PATH [ms]\` wait up to 30 s by default.
+  Use \`profile start\`, \`profile mark TEXT\` and \`profile stop\` to measure lag and heap.
+- \`page :PORT shot /tmp/debug.png\` saves a preview screenshot you can Read;
+  \`--full\` captures the whole page, a target crops to one element, and
+  \`--scale 2\` doubles the resolution. Save outside the served folder to avoid
+  triggering hot reload. Missing cross-origin content is reported on stderr.
+- \`page :PORT console|errors|network\` reads preview diagnostics; \`page clear\`
+  clears them. Capture starts at load in a new preview, or when first requested
+  in an older one (with a note saying earlier output is unavailable).
 
-## This boot
-
-${bootSection(ctx, name)}
-
-## Orient yourself
-
-- \`doctor\` prints this tab's state, one OK/WARN/FAIL line per subsystem.
-  \`doctor --agents\` checks, step by step, what agent CLIs need from both
-  runtimes.
-- \`echo $TABCOMPUTER_CLAUDE_BUILD $TABCOMPUTER_CLAUDE_VERSION\` tells you which
-  Claude Code you are, when ${name}'s \`claude\` started you. \`vm\` (the default) is
-  the JavaScript of Anthropic's native build on ${name}'s Node runtime. \`native\`
-  (\`claude --x86\`) is that binary in the x86-64 emulator: much slower. \`npm\`
-  (\`claude --npm\`) is the pinned npm build on the Node runtime.
-- Read "Known issues" below before working around something that fails, and
-  check the tracker for newer ones: \`gh issue list -R ${source.replace('https://github.com/', '')}\`.
-
-## The machine
-
-- A Unix kernel written in TypeScript runs in the page: processes, fork/exec,
-  pipes, ptys, signals, job control, sockets, \`/proc\`. \`ps\` lists kernel
-  processes.
-- The shell is ${name}'s own bash-compatible shell, with many builtins:
-  coreutils, grep/sed/awk, \`rg\`, \`jq\`, \`git\`, \`gh\`, \`curl\`, \`vi\`, \`nano\`, \`tmux\`.
-- Home is \`/home/user\`. Files persist in this browser's storage for this site
-  across reloads. They are not synced anywhere else: commit and push work you
-  want to keep. Unless that storage is persistent (\`doctor\` says;
-  \`doctor --persist\` asks the browser for it), the browser may delete all of
-  it when the disk runs low; after such a loss \`doctor\` lists the commands
-  that install again what was there. You run as uid 1000; \`sudo\` gives root inside ${name}.
-- x86-64 Linux programs run in the Blink emulator, compiled to WebAssembly:
-  correct, but big programs take seconds to start. WASM programs run directly.
-- \`node\`, \`npm\` and \`npx\` are a Node.js-compatible runtime built into the page,
-  not real Node. Most pure-JS npm packages work; native addons (\`.node\`) don't.
-  Each \`node\` is a real process in a background worker: \`*Sync\` child_process
-  calls block, \`ps\` and \`kill\` see it, and a server (\`node server.js\`, \`npm run
-  dev\`) stays in the foreground while it listens, as on Linux. Start one with
-  \`&\` (\`node server.js > server.log 2>&1 &\`) to keep using the shell, and stop it
-  with \`kill %1\`. That needs a cross-origin isolated page (\`doctor\` says;
-  ${site} is one): elsewhere, or with \`TABCOMPUTER_NODE_WORKER=0\`, node runs in
-  the page instead.
-- Network: outbound HTTP(S) works. Linux programs get TCP through the site's
-  relay when it is on (ports 22, 80, 443, 9418); UDP is DNS only. Nothing on the
-  internet can connect in.
-- \`/dom\` is the page itself as files (\`ls /dom\`).
-
+After a UI change, check the affected flow with \`page run\`, inspect \`page errors\`
+and \`page network --failed\`, then check a screenshot for layout problems.
+`);
+  add('install', 'Choose packages, toolchains, Debian, Python wheels and databases in tabcomputer.', `
 ## Installing software
 
 - Real Debian: \`apt install -y NAME\` (no \`sudo\` needed). A name that is not one of
@@ -217,29 +244,8 @@ ${bootSection(ctx, name)}
   kernels other than Python.
 - \`gui\` lists X11 desktop apps; \`gui NAME\` opens one in a window.
 
-## Useful here
+## Built-in services
 
-- Web apps: \`npm create vite@latest app -- --template react\`, \`npm i\`, \`npm run dev\`,
-  then \`serve open 5173\` shows it in a preview window with hot reload.
-- \`serve DIR\` serves a folder in a preview window; a program that \`listen()\`s on
-  a port is served the same way. Both are reachable only from this tab.
-- \`page :PORT text|click|input|eval ...\` drives that page, so you can test a UI
-  without a browser automation tool. \`page :PORT snap\` lists controls with refs;
-  targets accept refs (e3), CSS, text=Save or role=button[name="Save"].
-- \`page :PORT shot /tmp/debug.png\` saves a preview screenshot you can Read;
-  \`--full\` captures the whole page, a target crops to one element, and
-  \`--scale 2\` doubles the resolution. Save outside the served folder to avoid
-  triggering hot reload. Missing cross-origin content is reported on stderr.
-- \`page :PORT console|errors|network\` reads preview diagnostics; \`page clear\`
-  clears them. Capture starts at load in a new preview, or when first requested
-  in an older one (with a note saying earlier output is unavailable).
-- The globe icon in the menu bar signs the user in to GitHub with a click
-  (quicker than \`gh auth login\`, which needs them at a terminal; point them
-  to the globe). git and gh then use the token. The built-in
-  gh takes \`--body-file FILE\` and \`--json FIELDS --jq EXPR\`; a flag it doesn't
-  implement is an error, never silently ignored. \`gh extension install OWNER/REPO\`
-  works (a script extension is cloned, a precompiled one runs its linux-amd64
-  build in the emulator), and \`gh NAME\` runs it with GH_TOKEN set from the sign-in.
 - PostgreSQL is already here: a PostgreSQL 18 server (PGlite) answers on
   localhost:5432 and starts by itself on the first connection, a few seconds the
   first time. \`psql\` (\`-c\`, \`-f\`, \`-d\`, \`-U\`, and \`\\dt\`, \`\\d NAME\`, \`\\l\`, \`\\c\` at its
@@ -250,7 +256,8 @@ ${bootSection(ctx, name)}
   \`apt install postgresql\` for a database: that takes minutes.
 - If a prebuilt package misbehaves, check \`pkg outdated\` and run \`pkg upgrade\` first: fixed builds ship as
   new versions (a stale python3 caused tabcomputer#5).
-
+`);
+  add('debug', 'Diagnose failed commands, hangs, resource pressure, Claude and known tabcomputer issues.', `
 ## What doesn't work
 
 - inotify is ENOSYS for Linux programs (entr, inotifywait). Node's \`fs.watch\`
@@ -288,22 +295,18 @@ ${bootSection(ctx, name)}
 - Report bugs at ${source}/issues (\`gh issue create\` works here): the command,
   what happened, what you expected, and the \`doctor\` output.
 
-## Source
+## Known issues
 
-${name} is open source: ${source}. \`hotswap checkout\` puts this build's own
-source in ~/tabcomputer (below); \`git clone --depth 1 ${source}\` gets the latest. Its docs/
-folder has the details and the measured scoreboards. Where things live:
+${knownIssues()}
 
-- the shell: \`src/shell.ts\` and \`src/shell-*.ts\` (some builtins, like \`eval\`,
-  are special-cased in shell.ts); other commands: \`src/commands/NAME.ts\` (a few
-  files there, like \`eval.ts\`, are unused stubs)
-- the kernel (processes, fds, pipes, ptys, signals, sockets, IPC): \`src/kernel/\`;
-  \`/proc\`: \`src/kernel/procfs.ts\`
-- the filesystem: \`src/filesystem.ts\`; the Node runtime: \`src/node-compat/\`
-- WASM programs: \`src/wasi/\`; x86-64 programs: \`src/x86-engine/\` and the Blink
-  patches in \`vendor/blink/patches/\`; Debian mode: \`src/debian/\`
-- prebuilt packages: \`src/pkg-index.json\`, recipes in \`scripts/pkgbuild/\`
+## Claude Code here
 
+${claude}
+- Signed out, Claude Code opens the sign-in page in a new browser tab and asks for the
+  code it shows; \`claude login\` signs in again.
+- Credentials are in \`~/.claude/.credentials.json\`; never print them or any other token.
+`);
+  add('hotswap', 'Change and test tabcomputer from inside the running tab with hotswap.', `
 ## Changing ${name} from here
 
 You can change ${name}'s own code in this running tab, without a reload (a
@@ -331,17 +334,71 @@ reload would end your session). The loop:
   \`Co-Authored-By: Claude <noreply@anthropic.com>\`: no model names or versions
   in commit messages, branch names or code.
 
-## Known issues
+Keep test runs focused. Each suite uses memory, and a suite that imports
+linkedom needs it available. Check \`doctor\` before repeating a large run.
+Review what will be pushed and keep unrelated edits out of the branch.
+`);
+  add('dev', 'Find tabcomputer source, repository conventions, architecture and Git commands.', `
+## The machine
 
-${knownIssues()}
+- A Unix kernel written in TypeScript runs in the page: processes, fork/exec,
+  pipes, ptys, signals, job control, sockets, \`/proc\`. \`ps\` lists kernel
+  processes.
+- The shell is ${name}'s own bash-compatible shell, with many builtins:
+  coreutils, grep/sed/awk, \`rg\`, \`jq\`, \`git\`, \`gh\`, \`curl\`, \`vi\`, \`nano\`, \`tmux\`.
+- Home is \`/home/user\`. Files persist in this browser's storage for this site
+  across reloads. They are not synced anywhere else: commit and push work you
+  want to keep. Unless that storage is persistent (\`doctor\` says;
+  \`doctor --persist\` asks the browser for it), the browser may delete all of
+  it when the disk runs low; after such a loss \`doctor\` lists the commands
+  that install again what was there. You run as uid 1000; \`sudo\` gives root inside ${name}.
+- x86-64 Linux programs run in the Blink emulator, compiled to WebAssembly:
+  correct, but big programs take seconds to start. WASM programs run directly.
+- \`node\`, \`npm\` and \`npx\` are a Node.js-compatible runtime built into the page,
+  not real Node. Most pure-JS npm packages work; native addons (\`.node\`) don't.
+  Each \`node\` is a real process in a background worker: \`*Sync\` child_process
+  calls block, \`ps\` and \`kill\` see it, and a server (\`node server.js\`, \`npm run
+  dev\`) stays in the foreground while it listens, as on Linux. Start one with
+  \`&\` (\`node server.js > server.log 2>&1 &\`) to keep using the shell, and stop it
+  with \`kill %1\`. That needs a cross-origin isolated page (\`doctor\` says;
+  ${site} is one): elsewhere, or with \`TABCOMPUTER_NODE_WORKER=0\`, node runs in
+  the page instead.
+- Network: outbound HTTP(S) works. Linux programs get TCP through the site's
+  relay when it is on (ports 22, 80, 443, 9418); UDP is DNS only. Nothing on the
+  internet can connect in.
+- \`/dom\` is the page itself as files (\`ls /dom\`).
 
-## Claude Code here
+## Source
 
-${claude}
-- Signed out, Claude Code opens the sign-in page in a new browser tab and asks for the
-  code it shows; \`claude login\` signs in again.
-- Credentials are in \`~/.claude/.credentials.json\`; never print them or any other token.
-`;
+${name} is open source: ${source}. \`hotswap checkout\` puts this build's own
+source in ~/tabcomputer (below); \`git clone --depth 1 ${source}\` gets the latest. Its docs/
+folder has the details and the measured scoreboards. Where things live:
+
+- the shell: \`src/shell.ts\` and \`src/shell-*.ts\` (some builtins, like \`eval\`,
+  are special-cased in shell.ts); other commands: \`src/commands/NAME.ts\` (a few
+  files there, like \`eval.ts\`, are unused stubs)
+- the kernel (processes, fds, pipes, ptys, signals, sockets, IPC): \`src/kernel/\`;
+  \`/proc\`: \`src/kernel/procfs.ts\`
+- the filesystem: \`src/filesystem.ts\`; the Node runtime: \`src/node-compat/\`
+- WASM programs: \`src/wasi/\`; x86-64 programs: \`src/x86-engine/\` and the Blink
+  patches in \`vendor/blink/patches/\`; Debian mode: \`src/debian/\`
+- prebuilt packages: \`src/pkg-index.json\`, recipes in \`scripts/pkgbuild/\`
+
+## GitHub
+
+- The globe icon in the menu bar signs the user in to GitHub with a click
+  (quicker than \`gh auth login\`, which needs them at a terminal; point them
+  to the globe). git and gh then use the token. The built-in
+  gh takes \`--body-file FILE\` and \`--json FIELDS --jq EXPR\`; a flag it doesn't
+  implement is an error, never silently ignored. \`gh extension install OWNER/REPO\`
+  works (a script extension is cloned, a precompiled one runs its linux-amd64
+  build in the emulator), and \`gh NAME\` runs it with GH_TOKEN set from the sign-in.
+
+In the checkout, list the sections with \`grep '^## ' AGENTS.md\`. Read the
+branch, build and convention instructions and the sections for your change.
+The docs index is docs/README.md.
+`);
+  return skills;
 }
 
 /** ~/.claude/CLAUDE.md: Claude Code imports AGENTS.md from it. */
@@ -423,10 +480,12 @@ export async function seedAgentDocs(fs: SeedFS, ctx: ShiroRuntimeContext): Promi
   }
 
   await fs.mkdir('/home/user/.claude', { recursive: true });
-  for (const [path, text] of [[AGENTS_PATH, buildAgentsMd(ctx)], [CLAUDE_PATH, CLAUDE_MD]] as const) {
+  const files = { [AGENTS_PATH]: buildAgentsMd(ctx), [CLAUDE_PATH]: CLAUDE_MD, ...buildAgentSkills() };
+  for (const [path, text] of Object.entries(files)) {
     const have = await readText(fs, path);
     if (have === text) { manifest[path] = await sha256(text); continue; }
     if (have !== null && !(await seededByUs(path, have))) { log.push(`kept ${path} (edited)`); continue; }
+    if (have === null) await fs.mkdir(path.slice(0, path.lastIndexOf('/')), { recursive: true });
     await fs.writeFile(path, text);
     manifest[path] = await sha256(text);
     log.push(`${have === null ? 'wrote' : 'updated'} ${path}`);

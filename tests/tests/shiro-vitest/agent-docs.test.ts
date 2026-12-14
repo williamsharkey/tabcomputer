@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { hcCmd } from '@shiro/commands/hc';
 import type { FileSystem } from '@shiro/filesystem';
 import type { Shell } from '@shiro/shell';
-import { AGENTS_PATH, CLAUDE_PATH, OLD_CLAUDE_PATH, CLAUDE_MD, MANIFEST_PATH, KNOWN_ISSUES, buildAgentsMd, seedAgentDocs } from '@shiro/agent-docs';
+import { AGENTS_PATH, CLAUDE_PATH, OLD_CLAUDE_PATH, CLAUDE_MD, MANIFEST_PATH, KNOWN_ISSUES, buildAgentSkills, buildAgentsMd, seedAgentDocs } from '@shiro/agent-docs';
 import { defaultRuntimeContext, parseRuntimeContext, type ShiroRuntimeContext } from '@shiro/seed-runtime-context';
 import { createTestShell, run } from './helpers';
 
@@ -31,7 +31,7 @@ describe('agent docs', () => {
     fs = env.fs;
     shell.commands.register(hcCmd);
     delete (window as any).__tabcomputer;
-    for (const p of [AGENTS_PATH, CLAUDE_PATH, OLD_CLAUDE_PATH, MANIFEST_PATH, '/home/user/NEO.md', '/home/user/.shiro-context.json']) await fs.unlink(p).catch(() => {});
+    for (const p of [...Object.keys(buildAgentSkills()), AGENTS_PATH, CLAUDE_PATH, OLD_CLAUDE_PATH, MANIFEST_PATH, '/home/user/NEO.md', '/home/user/.shiro-context.json']) await fs.unlink(p).catch(() => {});
   });
 
   it('AGENTS.md describes the machine, doctor and the source, and ~/.claude/CLAUDE.md imports it', () => {
@@ -40,9 +40,12 @@ describe('agent docs', () => {
     expect(md).toContain('`doctor`');
     expect(md).toContain('https://github.com/williamsharkey/tabcomputer');
     expect(md).toContain('hotswap checkout');
-    expect(md).toContain('hotswap watch -d');
-    expect(md).toContain('hotswap test --changed');
-    expect(md).toContain('Co-Authored-By: Claude <noreply@anthropic.com>');
+    expect(md.length).toBeLessThan(3200);
+    expect(md).toContain('</dev/null');
+    const guides = Object.values(buildAgentSkills()).join('\n');
+    expect(guides).toContain('hotswap watch -d');
+    expect(guides).toContain('hotswap test --changed');
+    expect(guides).toContain('Co-Authored-By: Claude <noreply@anthropic.com>');
     expect(md).toContain("runs on its own page");
     expect(md).not.toMatch(/NEO\.md|shiro-context|src\/main\.ts/);
     expect(CLAUDE_PATH).toBe('/home/user/.claude/CLAUDE.md');
@@ -54,8 +57,10 @@ describe('agent docs', () => {
     expect(md).toContain('## Orient yourself');
     expect(md).toContain('`doctor --agents`');
     expect(md).toContain('$TABCOMPUTER_CLAUDE_BUILD $TABCOMPUTER_CLAUDE_VERSION');
-    expect(md).toContain('## Known issues');
-    for (const k of KNOWN_ISSUES) expect(md).toContain(k.issue);
+    expect(md).toContain('On-demand guides');
+    const debug = buildAgentSkills()['/home/user/.claude/skills/tabcomputer-debug/SKILL.md'];
+    expect(debug).toContain('## Known issues');
+    for (const k of KNOWN_ISSUES) expect(debug).toContain(k.issue);
   });
 
   it("js-eval runs an async IIFE's statements once (tabcomputer#17)", async () => {
@@ -76,12 +81,26 @@ describe('agent docs', () => {
     expect(md).toContain('Start with `hc outer`');
   });
 
+  it('seeds five discoverable guides and preserves edits across upgrades', async () => {
+    const skills = buildAgentSkills();
+    expect(Object.keys(skills)).toHaveLength(5);
+    await seedAgentDocs(fs, defaultRuntimeContext());
+    for (const [path, content] of Object.entries(skills)) {
+      expect(await read(path)).toBe(content);
+      expect(content).toContain(`---\nname: ${path.split('/').at(-2)}\ndescription: `);
+    }
+    const path = Object.keys(skills)[0];
+    await fs.writeFile(path, 'my instructions');
+    expect(await seedAgentDocs(fs, defaultRuntimeContext())).toContain(`kept ${path} (edited)`);
+    expect(await read(path)).toBe('my instructions');
+  });
+
   it('a new install gets both files and a manifest', async () => {
     const log = await seedAgentDocs(fs, defaultRuntimeContext());
-    expect(log).toEqual([`wrote ${AGENTS_PATH}`, `wrote ${CLAUDE_PATH}`]);
+    expect(log).toEqual([AGENTS_PATH, CLAUDE_PATH, ...Object.keys(buildAgentSkills())].map(p => `wrote ${p}`));
     expect(await read(AGENTS_PATH)).toBe(buildAgentsMd(defaultRuntimeContext()));
     expect(await read(CLAUDE_PATH)).toBe('@~/AGENTS.md\n');
-    expect(Object.keys(JSON.parse((await read(MANIFEST_PATH))!))).toEqual([AGENTS_PATH, CLAUDE_PATH]);
+    expect(Object.keys(JSON.parse((await read(MANIFEST_PATH))!))).toEqual([AGENTS_PATH, CLAUDE_PATH, ...Object.keys(buildAgentSkills())]);
     expect(await seedAgentDocs(fs, defaultRuntimeContext())).toEqual([]);
   });
 
@@ -103,10 +122,10 @@ describe('agent docs', () => {
     await fs.writeFile(AGENTS_PATH, buildAgentsMd(defaultRuntimeContext()));
     await fs.writeFile(OLD_CLAUDE_PATH, '@AGENTS.md\n');
     const log = await seedAgentDocs(fs, defaultRuntimeContext());
-    expect(log).toEqual([`wrote ${CLAUDE_PATH}`, `removed ${OLD_CLAUDE_PATH} (now ${CLAUDE_PATH})`]);
+    expect(log).toEqual([`wrote ${CLAUDE_PATH}`, ...Object.keys(buildAgentSkills()).map(p => `wrote ${p}`), `removed ${OLD_CLAUDE_PATH} (now ${CLAUDE_PATH})`]);
     expect(await read(OLD_CLAUDE_PATH)).toBe(null);
     expect(await read(CLAUDE_PATH)).toBe('@~/AGENTS.md\n');
-    expect(Object.keys(JSON.parse((await read(MANIFEST_PATH))!))).toEqual([AGENTS_PATH, CLAUDE_PATH]);
+    expect(Object.keys(JSON.parse((await read(MANIFEST_PATH))!))).toEqual([AGENTS_PATH, CLAUDE_PATH, ...Object.keys(buildAgentSkills())]);
     expect(await seedAgentDocs(fs, defaultRuntimeContext())).toEqual([]);
   });
 

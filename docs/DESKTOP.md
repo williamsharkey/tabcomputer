@@ -532,6 +532,28 @@ and opens it in a browser tab.
 - `serve stop PORT` closes its preview. `--keep-window` leaves it open.
   When a program stops its own server, the window says so; it reloads when
   a server listens on that port again.
+- `wait-for-port PORT [ms]` waits for a preview server and `wait-for-file PATH [ms]`
+  waits for a path. Both default to 30 seconds and return status 1 on timeout.
+  Use `profile start`, `profile mark TEXT`, `profile stop` and `profile save FILE`
+  to record main-thread lag, heap usage and process samples. Chromium's page
+  heap triggers a desktop warning at 70% and a terminal warning at 85%.
+- `page :PORT goto /path` navigates within the preview and `page :PORT reload`
+  reloads its current route. `page :PORT run steps.js` runs trusted JavaScript
+  with access to the tab. Await each action. `expect` waits for exact text or
+  a regular expression match. The first failure ends the run with status 1.
+  `text(selector)` returns the text and `snap()` returns the controls and their refs.
+
+  ```sh
+  page :8080 run - <<'JS'
+  await goto('/signup')
+  await waitFor('#name')
+  await fill('#name', 'Ada')
+  await click('button')
+  await expect('h1', /Ada/)
+  await shot('/tmp/result.png', 'main')
+  JS
+  ```
+
 - `page :PORT shot /tmp/debug.png` saves the visible preview as PNG. Add
   `--full` for the whole document, a CSS selector for an element, or
   `--scale 2` for twice the resolution. Save outside the served folder so

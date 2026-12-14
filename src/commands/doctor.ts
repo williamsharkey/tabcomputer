@@ -236,24 +236,28 @@ export async function packagesCheck(ctx: CommandContext): Promise<Check> {
   };
 }
 
-async function storageCheck(ctx: CommandContext): Promise<Check> {
+export async function storageCheck(ctx: CommandContext): Promise<Check> {
   // The filesystem's IndexedDB was deleted under this page (tabcomputer#71)
   const lost = ctx.fs.storageLost;
+  const pending = `${ctx.fs.pendingWrites} pending writes (${ctx.fs.pendingBytes} bytes)`;
   if (lost) {
     const at = new Date(lost.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     return {
       label: 'storage', status: 'FAIL',
-      detail: `browser storage was deleted at ${at} (${lost.reason}): files not in memory read as EIO, ${ctx.fs.pendingWrites} writes held in memory only; save what you need before reloading (tabcomputer#71)`,
+      detail: `browser storage was deleted at ${at} (${lost.reason}): files not in memory read as EIO, ${pending} held in memory only; save what you need before reloading (tabcomputer#71)`,
     };
   }
   const st = g.navigator?.storage;
+  if (ctx.fs.storageFull) {
+    return { label: 'storage', status: 'FAIL', detail: `browser storage is full · ${pending}. Free space to resume writes.` };
+  }
   if (ctx.fs.storageThrottled) {
     return {
       label: 'storage', status: 'WARN',
-      detail: 'browser storage is refusing large commits (Chrome\'s blob limit, not a full disk); writes are held in memory and retried, and files under /tmp still succeed (tabcomputer#167)',
+      detail: `browser storage refused a large commit · ${pending}. tabcomputer will retry. Keep this tab open until the writes finish.`,
     };
   }
-  if (!st?.estimate) return { label: 'storage', status: 'INFO', detail: 'StorageManager unavailable' };
+  if (!st?.estimate) return { label: 'storage', status: 'INFO', detail: `StorageManager unavailable · ${pending}` };
   const [est, persisted] = await Promise.all([st.estimate(), st.persisted?.().catch(() => false) ?? false]);
   const used = est.usage ?? 0;
   const quota = est.quota ?? 0;
@@ -267,7 +271,7 @@ async function storageCheck(ctx: CommandContext): Promise<Check> {
   return {
     label: 'storage',
     status: frac > 0.9 ? 'FAIL' : frac > 0.75 || !persisted || again.length ? 'WARN' : 'OK',
-    detail: `${mb(used)} of ${mb(quota)} (${(frac * 100).toFixed(1)}%)${await snapshotsPart()} · ${persisted ? 'persisted' : NOT_PERSISTED}${lostBefore}`,
+    detail: `${mb(used)} of ${mb(quota)} (${(frac * 100).toFixed(1)}%)${await snapshotsPart()} · ${persisted ? 'persisted' : NOT_PERSISTED}${lostBefore} · ${pending}`,
   };
 }
 
@@ -315,9 +319,10 @@ async function kernelCheck(ctx: CommandContext): Promise<Check> {
   const k = kernelForContext(ctx);
   const procs = [...k.procs.values()].filter((p) => p.alive).length;
   const mem = g.performance?.memory;
-  const heap = mem ? ` · JS heap ${mb(mem.usedJSHeapSize)} of ${mb(mem.jsHeapSizeLimit)}` : '';
-  const high = mem && mem.usedJSHeapSize / mem.jsHeapSizeLimit > 0.8;
-  return { label: 'kernel', status: high ? 'WARN' : 'OK', detail: `${procs} process${procs === 1 ? "" : "es"}${heap}` };
+  const heap = mem ? ` · page JS heap ${mb(mem.usedJSHeapSize)} of ${mb(mem.jsHeapSizeLimit)}` : '';
+  const high = mem && (await import('../watchdog')).heapPressure(mem.usedJSHeapSize, mem.jsHeapSizeLimit);
+  const advice = high ? ' · Memory is high. Save your work before reloading.' : '';
+  return { label: 'kernel', status: high ? 'WARN' : 'OK', detail: `${procs} process${procs === 1 ? "" : "es"}${heap}${advice}` };
 }
 
 /** How long plain doctor waits for the agent probes (their own timeouts add up to more) */

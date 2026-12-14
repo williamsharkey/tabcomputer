@@ -203,6 +203,17 @@ export function commandEnded(id: number, status?: number): void {
   }
 }
 
+// Chromium's main-thread heap only. Rearm after pressure has actually subsided.
+export function heapPressure(used: number, limit: number, previous = 0): number {
+  if (!limit || used < limit * 0.6) return 0;
+  return Math.max(previous, used >= limit * 0.85 ? 2 : used >= limit * 0.7 ? 1 : 0);
+}
+const heapListeners = new Set<(message: string, urgent: boolean) => void>();
+export function onHeapPressure(fn: (message: string, urgent: boolean) => void): () => void {
+  heapListeners.add(fn);
+  return () => heapListeners.delete(fn);
+}
+
 function heap(): { usedMB?: number; totalMB?: number; limitMB?: number } {
   const m = (typeof performance !== 'undefined' ? (performance as any).memory : undefined);
   if (!m) return {};
@@ -472,9 +483,17 @@ function install(): void {
     }).observe({ type: 'long-animation-frame', buffered: true } as any);
   } catch { /* not supported */ }
 
+  let pressure = 0;
   setInterval(() => {
     const m = heap();
     if (m.usedMB === undefined) return;
+    const level = heapPressure(m.usedMB, m.limitMB ?? 0, pressure);
+    if (level > pressure) {
+      const message = `Page memory is high (${m.usedMB} of ${m.limitMB} MiB). Save your work before reloading. Use claude --resume to continue a session.`;
+      recordEvent({ kind: 'note', t: Date.now(), text: message });
+      for (const fn of heapListeners) fn(message, level === 2);
+    }
+    pressure = level;
     memSeries.push([Date.now(), m.usedMB]);
     if (memSeries.length > MEM_SERIES) memSeries.shift();
   }, MEM_EVERY_MS);

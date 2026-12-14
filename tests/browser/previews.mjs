@@ -43,7 +43,27 @@ const frameText = async (port) => {
 const until = async (fn, ms = 15_000) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) return v; await page.waitForTimeout(200); } };
 
 // serve open
-await side(`mkdir -p /tmp/site && printf '<h1>Static site</h1>' > /tmp/site/index.html && serve /tmp/site 8080`);
+await side(`mkdir -p /tmp/site && printf '<h1>Static site</h1>' > /tmp/site/index.html`);
+await page.evaluate(async () => {
+  const { fs } = window.__tabcomputer;
+  await fs.writeFile('/tmp/site/form.html', `<input id="name"><button onclick="setTimeout(()=>document.querySelector('h1').textContent=document.querySelector('input').value,90)">Save</button><h1>Waiting</h1>`);
+  await fs.writeFile('/tmp/steps.js', `
+    await goto('/form.html');
+    await waitFor('#name');
+    await fill('#name', 'Ada $1');
+    await click('button');
+    await expect('h1', /Ada/);
+    if (await text('h1') !== 'Ada $1') throw Error('wrong text');
+    if (!(await snap()).includes('Save')) throw Error('missing button');
+    await shot('/tmp/heading.png', 'h1');
+    await reload();
+    await expect('h1', 'Waiting');
+  `);
+});
+await side('serve /tmp/site 8080');
+check('wait for existing preview port and file', (await side('wait-for-port 8080 0 && wait-for-file /tmp/site/index.html 0')).code === 0);
+check('wait fails when a file never arrives', (await side('wait-for-file /tmp/no-such-file 20')).code === 1);
+check('profile runs without a remote', (await side('profile start && profile mark preview && profile stop')).code === 0);
 const opened = await side('serve open 8080');
 check('serve open', opened.code === 0, opened.o.trim().replace(/\s+/g, ' '));
 check('preview renders the page', !!await until(async () => /Static site/.test(await frameText(8080))), await frameText(8080));
@@ -72,6 +92,17 @@ check('the saved file is PNG', await page.evaluate(async () => {
     return bytes.length > 100 && [...bytes.slice(0, 8)].join(',') === '137,80,78,71,13,10,26,10';
   } catch { return false; }
 }));
+const flow = await side('page :8080 run /tmp/steps.js');
+check('run navigates, fills, checks, captures a heading and reloads', flow.code === 0 && flow.o.includes('10 expect h1') && flow.o.includes('/tmp/heading.png'), flow.o);
+const failedStep = await side(`page :8080 run - --timeout 100 <<'JS'
+await expect('h1', 'wrong')
+await goto('/')
+JS`);
+check('stdin stops on first failure', failedStep.code === 1 && failedStep.o.includes('wrong') && (await side('page :8080 text h1')).o.trim() === 'Waiting', failedStep.o);
+const queued = await side(`echo 'expect("h1","wrong"); goto("/")' | page :8080 run - --timeout 100`);
+check('a missing await cannot hide a failure', queued.code === 1 && queued.o.includes('wrong') && (await side('page :8080 text h1')).o.trim() === 'Waiting', queued.o);
+check('goto stays inside the preview', (await side('page :8080 goto https://example.org/')).code !== 0);
+check('goto returns to the index', (await side('page :8080 goto /')).code === 0 && (await side('page :8080 text h1')).o.trim() === 'Static site');
 await side('serve stop 8080 --keep-window');
 check('marked stopped', !!await until(() => page.$('.sd-preview-stopped')), await page.evaluate(() => window.__shiroDesktop.visibleOrder().find(w => w.appId === 'preview')?.title));
 if (shots) await (await page.$('.sd-win.sd-focused, .sd-win')).screenshot({ path: join(shots, 'preview-stopped.png') });

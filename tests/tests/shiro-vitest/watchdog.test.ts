@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-  noteLag, noteLongTask, diagnostics, formatDiagnostics, clearWatchdog, clearActive,
+  heapPressure, noteLag, noteLongTask, diagnostics, formatDiagnostics, clearWatchdog, clearActive,
   commandStarted, commandEnded, activeCommands, snapshot, LAG_RECORD_MS, STALL_MS, abortForeground,
 } from '@shiro/watchdog';
 import { createTestShell } from './helpers';
@@ -97,4 +97,11 @@ describe('freeze watchdog', () => {
     expect(code).toBe(130);
     expect(diagnostics({ kind: 'note' }).events.at(-1)!.text).toMatch(/watchdog abort \(test\)/);
   }, 30_000);
+});
+
+it('warns once per heap threshold and rearms below 60 percent', () => {
+  let level = 0;
+  expect([69, 70, 68, 85, 83, 60, 59, 80].map(n => level = heapPressure(n, 100, level)))
+    .toEqual([0, 1, 1, 2, 2, 2, 0, 1]);
+  expect(heapPressure(20, 0)).toBe(0);
 });

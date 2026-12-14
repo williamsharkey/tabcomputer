@@ -29,6 +29,7 @@ import { BRAND } from '../brand';
 import { offerCommand } from '../terminal-links';
 import { DEV_GROUPS, DEV_TOOLS, TOOL_PATH, launchScript, windowCommand, type DevTool } from './devtools';
 import { setClaudeSignInUI } from '../claude-signin-ui';
+import { onHeapPressure } from '../watchdog';
 import { setPreviewUI } from '../preview-ui';
 import { iframeServer } from '../iframe-server';
 import { flushStorage, reloadAfterFlush } from '../storage';
@@ -1013,6 +1014,7 @@ export function bootDesktop(deps: DesktopDeps): Desktop {
   window.addEventListener('resize', () => applyLayoutMode());
   onLayoutChoice(() => applyLayoutMode());
 
+  onHeapPressure(message => showToast(root, toastText(message), 15000));
   deps.fs.onStorageFull((full) => {
     if (full) showToast(root, '<b>Storage is full</b><div class="sd-small">The browser refused to save more. Delete files (or apt clean) to free space; Settings → Storage shows usage.</div>', 12000);
   });

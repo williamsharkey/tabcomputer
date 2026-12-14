@@ -80,6 +80,11 @@ export const watchdogCmd: Command = {
   },
 };
 
+export const profileShellCmd: Command = {
+  name: 'profile', description: 'Record responsiveness, heap and process activity (start, mark, stop, status, save)',
+  exec: ctx => profileCmd(ctx, ctx.args),
+};
+
 async function profileCmd(ctx: CommandContext, a: string[]): Promise<number> {
   const lp = await import('../live-profile');
   const show = async () => {

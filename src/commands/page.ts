@@ -40,7 +40,11 @@ Actions:
   eval <code>               Run JavaScript in the app's window
   title                     document.title
   wait <selector> [ms]      Wait for an element to appear (default 3000 ms)
-  shot [file.png] [selector] [--full] [--scale N] [--allow-blank]
+  goto /path | reload       Navigate a served preview or reload the current route
+  run [steps.js|-]          Run trusted JS from a file or stdin. Await each helper:
+                            click(s), fill(s,v), text(s), waitFor(s), expect(s,textOrRegex),
+                            snap(s?), shot(file?,s?), goto(path), reload()
+  shot [file.png] [--selector S] [--full] [--scale N] [--allow-blank]
                             A PNG of what the preview shows (default /tmp/page-PORT.png):
                             the viewport, the whole page (--full) or one element
   console [--level L]       What the page logged, and its errors (L: debug log info warn error)
@@ -169,6 +173,58 @@ export const pageCmd: Command = {
       return 1;
     }
 
+    if (action === 'run') {
+      if (raw.length > 2) { ctx.stderr += 'usage: page run [steps.js|-]\n'; return 2; }
+      const { runSteps } = await import('./page-run');
+      const f = await loadedFrame(port);
+      if ('error' in f) return frameError(ctx, port, f.error);
+      const p = port ?? Number(f.iframe.dataset.virtualPort);
+      return runSteps(ctx, raw[1] || '-', async (args, ms) => {
+        const child = { ...ctx, stdout: '', stderr: '',
+          args: [...(p ? [`:${p}`] : []), '--timeout', String(ms ?? timeoutMs ?? 2000), ...args] };
+        if (await pageCmd.exec(child)) throw new Error(child.stderr.trim() || args[0] + ' failed');
+        ctx.stderr += child.stderr;
+        return child.stdout.replace(/\n$/, '');
+      }, timeoutMs ?? 2000);
+    }
+
+    if (action === 'goto' || action === 'reload') {
+      const f = await loadedFrame(port);
+      if ('error' in f) return frameError(ctx, port, f.error);
+      const p = port ?? Number(f.iframe.dataset.virtualPort);
+      if (!p || raw.length !== (action === 'goto' ? 2 : 1)) {
+        ctx.stderr += 'usage: page :PORT goto /path | reload\n'; return 2;
+      }
+      try {
+        const current = f.doc.URL.match(/\/__preview\/[^/]+\/\d+(\/.*)$/)?.[1] || f.iframe.dataset.virtualPath || '/';
+        const base = new URL('https://preview.invalid/');
+        const url = new URL(action === 'reload' ? current : raw[1], new URL(current, base));
+        if (url.origin !== base.origin || url.username || url.password || url.pathname.startsWith('//')) throw new Error('use a path on the preview server');
+        const path = url.pathname + url.search + url.hash;
+        const ui = (await import('../preview-ui')).previewUI();
+        if (ui && f.iframe.classList.contains('sd-preview-frame')) await ui.open(p, path);
+        else {
+          const { iframeServer } = await import('../iframe-server');
+          const { injectIframeScripts } = await import('./serve');
+          const response = await iframeServer.fetch(p, path);
+          const body = response.body;
+          const html = typeof body === 'string' ? body : body instanceof Uint8Array ? new TextDecoder().decode(body)
+            : body instanceof ReadableStream ? await new Response(body).text() : JSON.stringify(body ?? '');
+          f.iframe.dataset.virtualPath = path;
+          f.iframe.srcdoc = injectIframeScripts(html, p);
+          const end = Date.now() + (timeoutMs ?? 5000);
+          while (f.iframe.contentDocument === f.doc) {
+            if (Date.now() >= end) throw new Error('navigation timed out');
+            await new Promise(r => setTimeout(r, 25));
+          }
+        }
+        const next = await loadedFrame(p, timeoutMs);
+        if ('error' in next) return frameError(ctx, p, next.error);
+        ctx.stdout += path + '\n';
+        return 0;
+      } catch (e: any) { ctx.stderr += `page ${action}: ${e.message}\n`; return 1; }
+    }
+
     // title doesn't need a selector
     if (action === 'title') {
       const f = await loadedFrame(port);
@@ -200,7 +256,8 @@ export const pageCmd: Command = {
     // wait for element to appear
     if (action === 'wait') {
       if (!selector) { ctx.stderr += 'Usage: page wait <selector> [timeout_ms]\n'; return 1; }
-      const timeout = parseInt(raw[2], 10) || 3000;
+      const timeout = Number(raw[2] ?? timeoutMs ?? 3000);
+      if (!Number.isFinite(timeout) || timeout < 0) { ctx.stderr += 'page wait: invalid timeout\n'; return 2; }
       const start = Date.now();
       const f = await loadedFrame(port, timeout);
       if ('error' in f) {
@@ -251,7 +308,10 @@ export const pageCmd: Command = {
       const rest = raw.slice(1);
       for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
-        if (a === '--full') opts.full = true;
+        if (a === '--selector') {
+          if (sel || !rest[i + 1]) { ctx.stderr += 'page shot: supply one selector\n'; return 2; }
+          sel = rest[++i];
+        } else if (a === '--full') opts.full = true;
         else if (a === '--allow-blank') opts.allowBlank = true;
         else if (a === '--scale' || a.startsWith('--scale=')) {
           const v = a.includes('=') ? a.slice(8) : rest[++i];

@@ -3,7 +3,7 @@
 import { toolkitScaleEnv } from './gui/display-scale';
 import { queryConsole, clearConsoleLog } from './console-log';
 // Freeze watchdog (event-loop lag, long tasks, commands in flight), from boot too
-import { previousLoadWedge } from './watchdog';
+import { previousLoadWedge, onHeapPressure } from './watchdog';
 
 // Old capture API, kept as a view over the bounded log (console command, clip-report)
 Object.defineProperty(window, '__shiroCapturedMessages', {
@@ -41,7 +41,8 @@ import { hudCmd } from './commands/hud';
 import { faviconCmd } from './commands/favicon';
 import { historyCmd } from './commands/history';
 import { consoleCmd } from './commands/console';
-import { watchdogCmd } from './commands/watchdog';
+import { watchdogCmd, profileShellCmd } from './commands/watchdog';
+import { waitForPortCmd, waitForFileCmd } from './commands/wait-for';
 import { rgCmd } from './commands/rg';
 import { spawnCmd } from './commands/spawn';
 import { scCmd, claudeWindowCmd } from './commands/sc';
@@ -344,6 +345,9 @@ async function main() {
   registerCommand(commands, historyCmd, 'src/commands/history.ts');
   registerCommand(commands, consoleCmd, 'src/commands/console.ts');
   registerCommand(commands, watchdogCmd, 'src/commands/watchdog.ts');
+  registerCommand(commands, profileShellCmd, 'src/commands/watchdog.ts');
+  registerCommand(commands, waitForPortCmd, 'src/commands/wait-for.ts');
+  registerCommand(commands, waitForFileCmd, 'src/commands/wait-for.ts');
   registerCommand(commands, rgCmd, 'src/commands/rg.ts');
   registerCommand(commands, lazyCommand('mcp', 'MCP Streamable HTTP client',
     () => import('./commands/mcp-client').then(m => m.mcpCmd)), 'src/commands/mcp-client.ts');
@@ -707,6 +711,9 @@ async function main() {
 
   // Connect terminal to shell for interactive commands (vi, etc.)
   shell.setTerminal(terminal);
+  onHeapPressure((message, urgent) => {
+    if (urgent) terminal.term.writeln(`\r\n\x1b[33mtabcomputer: ${message}\x1b[0m`);
+  });
   fs.onStorageFull((full) => {
     terminal.term.writeln(full
       ? '\r\n\x1b[31mshiro: browser storage is full: writes fail with "No space left on device" until files are deleted (apt clean, rm).\x1b[0m'

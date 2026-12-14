@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createTestShell } from './helpers';
-import { doctorCmd, tabinfoCmd, formatChecks } from '@shiro/commands/doctor';
+import { doctorCmd, tabinfoCmd, formatChecks, storageCheck } from '@shiro/commands/doctor';
 
 const SECRET = 'ghp_doNotPrintThisToken123';
 
@@ -77,4 +77,12 @@ describe('doctor', () => {
     expect(code).toBe(1);
     expect(out).not.toContain(SECRET);
   });
+});
+
+it('distinguishes refused commits from a full volume and reports unsaved writes', async () => {
+  const fs = { storageThrottled: true, storageFull: false, pendingWrites: 11, pendingBytes: 76543 };
+  const check = () => storageCheck({ fs } as any);
+  expect(await check()).toMatchObject({ status: 'WARN', detail: expect.stringContaining('11 pending writes (76543 bytes)') });
+  fs.storageFull = true;
+  expect(await check()).toMatchObject({ status: 'FAIL', detail: expect.stringContaining('storage is full') });
 });

@@ -106,15 +106,12 @@ async function inner(page, id) {
   if (!outer) return null;
   return /\/__tabcomputer\/frame\.html/.test(outer.url()) ? outer.childFrames()[0] ?? null : outer;
 }
-/** A real click on an element of the app's page, by its place on the screen */
+// Let Playwright wait for the frame and target to settle during window transitions.
 async function clickIn(page, id, f, target) {
-  await f.evaluate((target) => document.querySelector(target).scrollIntoView({ block: 'center' }), target);
-  await page.waitForTimeout(60);
-  const frame = await page.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: r.x, y: r.y }; }, FRAME(id));
-  const el = await f.evaluate((target) => { const r = document.querySelector(target).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, target);
-  // (a finger where the screen is a touch screen: a file picker opens only for a real tap)
-  if (touchPages.has(page)) await page.touchscreen.tap(frame.x + el.x, frame.y + el.y);
-  else await page.mouse.click(frame.x + el.x, frame.y + el.y);
+  await page.locator(FRAME(id)).waitFor({ state: 'visible' });
+  const control = f.locator(target).first();
+  if (touchPages.has(page)) await control.tap();
+  else await control.click();
 }
 const ready = (page, id, ms = 40_000) => until(page, async () => { const f = await inner(page, id); return (await f?.evaluate(() => document.documentElement.getAttribute('data-ready') === '1')) ? f : null; }, ms);
 const shot = async (page, name) => { if (shots) { await page.waitForTimeout(450); await page.screenshot({ path: join(shots, `${name}.png`) }); } };
@@ -466,7 +463,7 @@ if (wants('polish')) for (const device of [WIDE, PHONE]) {
     });
     const during = await until(page, () => f.evaluate(() => {
       const rows = window.__app.rows.map((r) => ({ status: r.status, says: r.li.querySelector('.why')?.textContent ?? '' }));
-      return rows.filter((r) => r.status === 'working' && /^page \d+ of 40$/.test(r.says)).length === 2
+      return document.getElementById('stop').offsetParent !== null && rows.filter((r) => r.status === 'working' && /^page \d+ of 40$/.test(r.says)).length === 2
         ? { rows, stop: document.getElementById('stop').offsetParent !== null, status: document.querySelector('[role=status]').textContent, all: document.getElementById('all').offsetParent === null } : null;
     }), 15_000);
     check(`${D} files: while a file is worked on its row shows the program's last line, and Stop is there`, !!during && during.stop && during.all && during.status === '0 of 3 done.' && during.rows[2].status === 'waiting', JSON.stringify(during));
@@ -744,11 +741,8 @@ if (wants('links')) {
   check('phone link: the pill is there to leave it', mode.pill, JSON.stringify(mode));
   await shot(page, 'phone-link');
   await page.reload();
-  await page.evaluate(async () => {
-    const card = [...document.querySelectorAll('.sd-last-card')].find((c) => (c.dataset.cmd ?? '').includes('jq-playground'));
-    card?.querySelector('[data-act=open]')?.click();
-    await (document.querySelector('.sd-last')?.__job ?? Promise.resolve());
-  });
+  await booted(page);
+  await page.locator('.sd-last-card[data-cmd*="jq-playground"] [data-act=open]').click({ timeout: 15000 });
   f = await ready(page, 'jq-playground', 60_000);
   check('phone link: a reload lists the app; Open brings it back', !!f);
   await page.context().close();

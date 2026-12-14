@@ -1,22 +1,21 @@
-# Experiment for tabcomputer's agent CLI audit (sources): does crush (Go) build for
-# WebAssembly, and which Bun APIs does opencode's TypeScript use.
+# Experiment for tabcomputer's agent CLI audit (bun graph, SEA): what JS the Bun and Node single-file CLIs carry
 name: agent-cli-probe
 on:
   push:
     branches: [experiment/agent-cli-probe]
   workflow_dispatch:
 jobs:
-  sources:
+  graphs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version: stable, cache: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - name: build and grep
         working-directory: probe
-        run: ./src-probe.sh; cat src-report.md
+        run: ./probe3.sh; cat report3.md
       - uses: actions/upload-artifact@v4
         with:
-          name: sources2
-          path: probe/src-report.md
+          name: graphs
+          path: probe/report3.md

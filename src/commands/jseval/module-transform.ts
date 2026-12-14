@@ -929,6 +929,8 @@ export function transformBundledESM(src: string, pass?: MaskedPass): string {
     (_, q, mod) => `__shiro_require(${q}${mod}${q});`);
 
   // 5. Strip 'export' keyword from declarations (safe, no quotes introduced).
+  replaceInCode(ms, /\bexport\s+default\s+((?:async\s+)?function\b\s*\*?\s*)([\w$]+)/g, '__shiro_module.exports = $2; $1$2');
+  replaceInCode(ms, /\bexport\s+default\s+class\s+([\w$]+)/g, 'const $1 = __shiro_module.exports = class $1');
   replaceInCode(ms, /\bexport\s+default\s+/g, '__shiro_module.exports = ');
   replaceInCode(ms, /\bexport\s+async\s+function\s+/g, 'async function ');
   replaceInCode(ms, /\bexport\s+function\s+/g, 'function ');
@@ -1164,6 +1166,10 @@ export function transformESModules(src: string, pass?: MaskedPass, live = false)
   // import 'y' → require('y')
   replaceInCode(ms, new RegExp(I + String.raw`import\s*['"]([^'"]+)['"]\s*;?`, 'g'), '__shiro_require("$1");');
 
+  // export default function f / class C: the name stays bound in the module (ink 4's App.js
+  // reads `App` after `export default class App`), then module.exports = x for the rest
+  replaceInCode(ms, new RegExp(I + String.raw`export\s+default\s+((?:async\s+)?function\b\s*\*?\s*)([\w$]+)`, 'g'), '__shiro_module.exports = $2; $1$2');
+  replaceInCode(ms, new RegExp(I + String.raw`export\s+default\s+class\s+([\w$]+)`, 'g'), 'const $1 = __shiro_module.exports = class $1');
   // export default x → module.exports = x
   replaceInCode(ms, new RegExp(I + String.raw`export\s+default\s+`, 'g'), '__shiro_module.exports = ');
 

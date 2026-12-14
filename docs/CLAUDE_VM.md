@@ -36,8 +36,11 @@ node scripts/claude-vm/pack-layout.mjs BINARY OUT_DIR VERSION SHA256
 ```
 
 `OUT_DIR/<sha256>/<VM_LAYOUT>/pack.gz` is the file. For 2.1.316 it is 19.5 MB
-gzip (80 MB of modules). The page substitutes its own layout directory one
-module at a time and rebuilds the index, then compiles in the worker. Local
+gzip (80 MB of modules). A short-lived worker (`pack-worker.ts`) receives the
+download as a Blob. It replaces the placeholder directory, rebuilds the
+module index and fills CacheStorage before transferring the files to the
+page for saving. This keeps the large copies off the input thread. The node
+worker then compiles the modules. Local
 Chrome, cold profile, `bench/claude-ready.mjs`, two runs each: the page quiet
 at 1.7 s with the pack and without (the dock is up, the page's own resources
 have finished, and a second has passed with no long task; the Claude download

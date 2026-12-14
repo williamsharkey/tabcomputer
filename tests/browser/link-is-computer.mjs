@@ -205,12 +205,17 @@ if (wants('commands')) for (const device of DEVICES) {
   check(`${D} commands: they ran in the Terminal's own shell, so its cd stayed`, !!term, JSON.stringify((await windows(page)).map((w) => [w.title, w.cwd])));
   const marker = await until(page, async () => { const r = await side(page, 'ls -a ~/run/*/'); return /\.done-/.test(r.o) ? r.o : null; }, 15_000);
   check(`${D} commands: the finished commands leave their marker in ~/run`, !!marker, String(marker));
+  // Playwright closes the page without a beforeunload warning. Persist the
+  // fixture first, even when a background agent install is also saving files.
+  await page.evaluate(() => window.__tabcomputer.fs.sync());
   await page.close();
 
   // a third visit: nothing is asked and nothing runs
   page = await open(ctx, base);
   await booted(page);
-  await side(page, 'echo changed > ~/linked/note.txt');
+  const edit = await side(page, 'echo changed > ~/linked/note.txt');
+  check(`${D} commands: the edit before revisiting succeeded`, edit.code === 0, edit.o);
+  await page.evaluate(() => window.__tabcomputer.fs.sync());
   await page.close();
   page = await open(ctx, typed(commands));
   await booted(page);

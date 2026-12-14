@@ -1,4 +1,4 @@
-// node tests/browser/codex.mjs URL [--boot-only]
+// node tests/browser/codex.mjs URL [--boot-only] [--with-claude-pack]
 // A clean Chromium profile. Downloads the real pinned Linux release once.
 // No account, keys or model calls. The second launch refuses npm requests.
 import assert from 'node:assert/strict';
@@ -10,6 +10,8 @@ const asset = /(?:assets\/(?:codex|install-worker)-|registry\.npmjs\.org\/.*code
 try {
   const page = await browser.newPage();
   const requests = [], workers = [];
+  let packWorkers = 0;
+  page.on('worker', w => { if (/\/pack-worker-/.test(w.url())) packWorkers++; });
   page.on('worker', w => { if (asset.test(w.url())) workers.push(w.url()); });
   page.on('request', r => { if (asset.test(r.url())) requests.push(r.url()); });
   page.on('pageerror', e => console.error('page error', e.message.slice(0, 180)));
@@ -57,6 +59,14 @@ try {
     assert.equal(first.code, 0);
     assert.match(first.out, /^codex-cli \d/);
     assert.equal(workers.length, 1);
+    if (process.argv.includes('--with-claude-pack')) {
+      const claude = await sh('claude --vm --version');
+      assert.equal(claude.code, 0, claude.err);
+      assert.match(claude.out, /\d+\.\d+\.\d+/);
+      assert.equal(packWorkers, 1, 'prepared Claude modules were processed off the page');
+      assert.ok(await page.evaluate(async () => (await (await caches.open('tabcomputer-claude-vm')).keys()).length));
+      console.log('background Claude pack ready', claude.out);
+    }
     const attempts = requests.filter(url => url.includes('registry.npmjs.org')).length;
     console.log('npm requests', attempts);
     await page.route('https://registry.npmjs.org/**', route => route.abort());

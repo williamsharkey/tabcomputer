@@ -12,7 +12,8 @@
  * $CLAUDE_NATIVE_PATH takes precedence over this one (claude.ts runVm).
  */
 import { claudeVmLayoutDir, ensureClaudeVmLayout, VM_LAYOUT, type VmFs, type VmLayout } from './extract';
-import { decodeLayoutPack, materializeLayout } from './layout-pack';
+import type { PackedFile } from './layout-pack';
+import type { PackJob } from './prepare-pack';
 import { fetchBunGraph, httpRangeGet } from './remote-graph';
 
 /** The release tabcomputer preinstalls; checked with this build's Bun shim (docs/CLAUDE_VM.md) */
@@ -68,6 +69,27 @@ export function installPrebuiltLayout(fs: VmFs, home: string, opts: PreinstallOp
   return flight;
 }
 
+// A Blob can cross threads without materializing the entire response on the
+// page. Keep the original available if a browser cannot start a module worker.
+async function unpack(job: PackJob): Promise<PackedFile[] | null> {
+  if (typeof Worker === 'function') {
+    let worker: Worker | undefined;
+    try {
+      worker = new Worker(new URL('./pack-worker.ts', import.meta.url), { type: 'module' });
+      const w = worker;
+      return await new Promise<PackedFile[] | null>((resolve, reject) => {
+        w.onmessage = e => resolve(e.data);
+        w.onerror = e => { e.preventDefault(); reject(e); };
+        w.onmessageerror = reject;
+        w.postMessage(job);
+      });
+    } catch { /* no module worker here */ }
+    finally { worker?.terminate(); }
+  }
+  const { preparePack } = await import('./prepare-pack');
+  return preparePack(job).catch(() => null);
+}
+
 async function downloadPrebuilt(fs: VmFs, home: string, opts: PreinstallOptions & { sha256: string; version: string }): Promise<VmLayout | null> {
   const say = opts.say ?? (() => {});
   const dirEarly = claudeVmLayoutDir(home, opts.sha256);
@@ -83,24 +105,17 @@ async function downloadPrebuilt(fs: VmFs, home: string, opts: PreinstallOptions 
   if (!res.ok) return null;
   say(`Downloading prepared Claude Code ${opts.version}...\n`);
   const t0 = Date.now();
-  const buf = new Uint8Array(await res.arrayBuffer());
-  say(`  ${Math.round(buf.length / 2 ** 20)} MB in ${((Date.now() - t0) / 1000).toFixed(1)} s\n`);
-  let decoded;
-  try { decoded = decodeLayoutPack(buf); } catch { return null; }
-  if (decoded.sha256 !== opts.sha256 || decoded.vmLayout !== VM_LAYOUT) return null;
+  const blob = await res.blob();
+  say(`  ${Math.round(blob.size / 2 ** 20)} MB in ${((Date.now() - t0) / 1000).toFixed(1)} s\n`);
   const dir = dirEarly;
+  const files = await unpack({ blob, dir, sha256: opts.sha256, layout: VM_LAYOUT });
+  if (!files) return null;
   const made = new Set<string>();
-  let modules: Uint8Array | null = null;
-  for (const f of materializeLayout(decoded.files, decoded.placeholder, dir)) {
+  for (const f of files) {
     const path = `${dir}/${f.rel}`;
     const parent = path.slice(0, path.lastIndexOf('/'));
     if (!made.has(parent)) { made.add(parent); await fs.mkdir(parent, { recursive: true }); }
-    if (f.rel === 'modules.js') modules = f.bytes;
     await fs.writeFile(path, f.bytes);
-  }
-  if (modules) {
-    const { putModules } = await import('./module-store');
-    await putModules(dir, modules).catch(() => {});
   }
   await fs.writeFile(`${dir}/complete`, String(VM_LAYOUT));
   say('  prepared layout ready\n');

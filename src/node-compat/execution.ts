@@ -217,7 +217,6 @@ export async function executeNodeScript(
     const fakeProcess = createFakeProcess(ctx, fileArgs, scriptPath, stdoutBuf, stderrBuf, _st, processEvents, pendingPromises, FakeBuffer);
     if (opts.node) {
       fakeProcess.execArgv = [...opts.node.execArgv];
-      if (opts.node.execArgv.some((a) => /^--expose[-_]gc$/.test(a))) (globalThis as any).gc ??= exposedGc;
       if (opts.node.noDeprecation) (fakeProcess as any).noDeprecation = true;
       if (opts.node.noWarnings || opts.node.disableWarnings.length) {
         (fakeProcess as any).warningFilter = { all: opts.node.noWarnings, disabled: opts.node.disableWarnings };
@@ -265,7 +264,9 @@ export async function executeNodeScript(
         set: (v) => { portGlobals[k] = v; },
       });
     }
-    const processGlobal = createProcessGlobal(ownGlobals, workerOnly);
+    // Keep the hint local to this node invocation, including reused workers.
+    const processGlobal = createProcessGlobal(ownGlobals, [...workerOnly, 'gc']);
+    if (opts.node?.execArgv.some((a) => /^--expose[-_]gc$/.test(a))) processGlobal.gc = exposedGc;
     const processFunction = createProcessFunction(processGlobal, fakeProcess, FakeBuffer);
     /** Packages this script reaches that run as their browser builds (rolldown): filled before it starts */
     const browserModules = new Map<string, any>();
@@ -403,7 +404,7 @@ export async function executeNodeScript(
         default: {
           const appShim = createAppShim(name, { ctx, fileCache, fakeProcess, FakeBuffer });
           if (appShim !== null) return appShim;
-          return createMiscModule(name, { ctx, FakeBuffer, fakeProcess, fakeConsole, getBuiltinModule, fileCache, moduleCache, requireModule, startWorker, scriptTimers, deferTask });
+          return createMiscModule(name, { ctx, processGlobal, FakeBuffer, fakeProcess, fakeConsole, getBuiltinModule, fileCache, moduleCache, requireModule, startWorker, scriptTimers, deferTask });
         }
       }
     }
@@ -571,7 +572,7 @@ export async function executeNodeScript(
     const fn = compileAsyncModule(AsyncFunction, [
       'console', 'process', 'require', 'Buffer', '__filename', '__dirname', 'shiro', '__import_meta', 'module', 'exports', '__dynamic_import',
       '__shiro_module', '__shiro_require', 'global', '__shiro_require_ready', 'globalThis', 'Function',
-      ...SCRIPT_TIMER_NAMES, ...SCRIPT_PORT_NAMES, ...workerOnly,
+      ...SCRIPT_TIMER_NAMES, ...SCRIPT_PORT_NAMES, ...workerOnly, 'gc',
     ], wrappedCode);
 
     // Fake import.meta for ES modules
@@ -1011,7 +1012,7 @@ export async function executeNodeScript(
           cwd: ctx.cwd,
         }, fakeImportMeta, fakeModule, fakeExports, dynamicImport, fakeModule, entryRequire, processGlobal,
         (p: string) => requireModule.ready(p, entryDirname, entryFilename), processGlobal, processFunction,
-        ...SCRIPT_TIMER_NAMES.map((k) => (scriptTimers as any)[k]), ...scriptPorts(), ...workerOnly.map(() => undefined)),
+        ...SCRIPT_TIMER_NAMES.map((k) => (scriptTimers as any)[k]), ...scriptPorts(), ...workerOnly.map(() => undefined), processGlobal.gc),
         timeoutPromise,
       ]);
       (requireModule as any).mainLoaded?.();

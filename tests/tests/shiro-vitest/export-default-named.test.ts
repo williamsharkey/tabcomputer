@@ -28,6 +28,12 @@ describe('export default with a name', () => {
     expect(typeof load('export default class { }\n')).toBe('function');
     expect(load('const v = 6;\nexport default v;\n')).toBe(6);
   });
+  it('keeps class declarations and understands anonymous subclasses', () => {
+    for (const pad of ['', '\n// ' + 'x'.repeat(510000)]) {
+      expect(load('export default class Ink {} Ink.value = 42;' + pad).value).toBe(42);
+      expect(new (load('export default class extends Array {}' + pad))()).toBeInstanceOf(Array);
+    }
+  });
   it('bundled (large-file) path too', () => {
     const pad = '\n// ' + 'x'.repeat(510000) + '\n';
     const C = load('export default class Big { }\nBig.tag = "b";' + pad);

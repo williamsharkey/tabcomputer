@@ -498,7 +498,7 @@ export function createRequireFunction(deps: RequireDeps): RequireFunction {
         'module', 'exports', 'require', '__filename', '__dirname',
         'console', 'process', 'global', 'Buffer', '__import_meta',
         '__shiro_module', '__shiro_require', '__dynamic_import', '__shiro_require_ready', 'globalThis', 'Function',
-        ...(deps.scriptTimers ? SCRIPT_TIMER_NAMES : []), ...(deps.scriptPorts ? SCRIPT_PORT_NAMES : []), ...(guest ? WORKER_ONLY_GLOBALS : []),
+        ...(deps.scriptTimers ? SCRIPT_TIMER_NAMES : []), ...(deps.scriptPorts ? SCRIPT_PORT_NAMES : []), ...(guest ? WORKER_ONLY_GLOBALS : []), 'gc',
       ];
       const dynamicImport = async (specifier: unknown) => {
         let spec = String(specifier);
@@ -509,7 +509,7 @@ export function createRequireFunction(deps: RequireDeps): RequireFunction {
       const fnArgs = [mod, mod.exports, nestedRequire, resolved, modDir,
         fakeConsole, fakeProcess, deps.processGlobal ?? globalThis, FakeBuffer, modImportMeta,
         mod, nestedRequire, dynamicImport, (p: string) => requireReady(p, modDir, resolved), deps.processGlobal ?? globalThis, deps.processFunction ?? Function,
-        ...(deps.scriptTimers ? SCRIPT_TIMER_NAMES.map((k) => deps.scriptTimers![k]) : []), ...(deps.scriptPorts ? deps.scriptPorts() : []), ...(guest ? WORKER_ONLY_GLOBALS.map(() => undefined) : [])];
+        ...(deps.scriptTimers ? SCRIPT_TIMER_NAMES.map((k) => deps.scriptTimers![k]) : []), ...(deps.scriptPorts ? deps.scriptPorts() : []), ...(guest ? WORKER_ONLY_GLOBALS.map(() => undefined) : []), deps.processGlobal?.gc];
 
       const AsyncFn = Object.getPrototypeOf(async function(){}).constructor;
       const runAsync = (wrapped: (...a: any[]) => Promise<any>) => {

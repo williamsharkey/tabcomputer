@@ -759,6 +759,16 @@ function replaceInCode(ms: MaskedSource, re: RegExp, replacer: string | ((...arg
 /** What runs on a transformed module's text with its code mask (async-context.ts's carryAsyncContext) */
 export type MaskedPass = (src: string, mask?: Uint8Array) => string;
 
+// Leave a declaration so another statement may immediately follow its closing brace.
+function keepDefaultClass(ms: MaskedSource): string {
+  let footer = '';
+  replaceInCode(ms, /(?<![\w$.])export\s+default\s+class\s+(?!extends\b)([\w$]+)/g, (_, name) => {
+    footer = `\n;__shiro_module.exports = ${name};`;
+    return `class ${name}`;
+  });
+  return footer;
+}
+
 /** ms.src[start, end) → text, the mask kept in step (text's own mask: it may hold strings) */
 function spliceMasked(ms: MaskedSource, start: number, end: number, text: string): void {
   const m = codeMask(text);
@@ -930,7 +940,7 @@ export function transformBundledESM(src: string, pass?: MaskedPass): string {
 
   // 5. Strip 'export' keyword from declarations (safe, no quotes introduced).
   replaceInCode(ms, /\bexport\s+default\s+((?:async\s+)?function\b\s*\*?\s*)([\w$]+)/g, '__shiro_module.exports = $2; $1$2');
-  replaceInCode(ms, /\bexport\s+default\s+class\s+([\w$]+)/g, 'const $1 = __shiro_module.exports = class $1');
+  const defaultClass = keepDefaultClass(ms);
   replaceInCode(ms, /\bexport\s+default\s+/g, '__shiro_module.exports = ');
   replaceInCode(ms, /\bexport\s+async\s+function\s+/g, 'async function ');
   replaceInCode(ms, /\bexport\s+function\s+/g, 'function ');
@@ -1031,6 +1041,7 @@ export function transformBundledESM(src: string, pass?: MaskedPass): string {
     spliceMasked(ms, from + tail.index, ms.src.length, `await ${tail[1]}();`);
   }
 
+  if (defaultClass) spliceMasked(ms, ms.src.length, ms.src.length, defaultClass);
   return pass ? pass(ms.src, ms.mask) : ms.src;
 }
 
@@ -1169,7 +1180,7 @@ export function transformESModules(src: string, pass?: MaskedPass, live = false)
   // export default function f / class C: the name stays bound in the module (ink 4's App.js
   // reads `App` after `export default class App`), then module.exports = x for the rest
   replaceInCode(ms, new RegExp(I + String.raw`export\s+default\s+((?:async\s+)?function\b\s*\*?\s*)([\w$]+)`, 'g'), '__shiro_module.exports = $2; $1$2');
-  replaceInCode(ms, new RegExp(I + String.raw`export\s+default\s+class\s+([\w$]+)`, 'g'), 'const $1 = __shiro_module.exports = class $1');
+  const defaultClass = keepDefaultClass(ms);
   // export default x → module.exports = x
   replaceInCode(ms, new RegExp(I + String.raw`export\s+default\s+`, 'g'), '__shiro_module.exports = ');
 
@@ -1220,7 +1231,7 @@ export function transformESModules(src: string, pass?: MaskedPass, live = false)
   // TypeScript's type-only forms
   replaceInCode(ms, new RegExp(I + String.raw`export\s+type\s+`, 'g'), '/* export type */ ');
   replaceInCode(ms, new RegExp(I + String.raw`import\s+type\s+[^;]+;?`, 'g'), '/* import type */');
-  src = ms.src;
+  src = ms.src + defaultClass;
 
   // Add module.exports for all tracked named exports at the end
   if (namedExports.length > 0) {

@@ -8,6 +8,7 @@ import type { CommandContext } from '../../commands/index';
 import { createWorkerPorts } from './worker-ports';
 
 export interface MiscDeps {
+  processGlobal?: { gc?: () => void };
   ctx: CommandContext;
   /** The script's own timers (execution.ts), for 'timers' and 'timers/promises' */
   scriptTimers?: { setTimeout: Function; clearTimeout: Function; setInterval: Function; clearInterval: Function; setImmediate: Function; clearImmediate: Function };
@@ -576,7 +577,7 @@ export function createMiscModule(name: string, deps: MiscDeps): any | null {
       // --expose-gc gives the program a gc(), as node's: a page can't collect on demand, so it is a
       // no-op (Qwen Code's entry sets the flag, then reads gc with vm.runInNewContext('gc'))
       setFlagsFromString: (flags: string) => {
-        if (/--expose[-_]gc\b/.test(String(flags))) (globalThis as any).gc ??= exposedGc;
+        if (deps.processGlobal && /(?:^|\s)--expose[-_]gc(?:\s|$)/.test(String(flags))) deps.processGlobal.gc ??= exposedGc;
       },
     };
 
@@ -622,12 +623,13 @@ export function createMiscModule(name: string, deps: MiscDeps): any | null {
         return new Proxy(sandbox, {
           get(target, prop, receiver) {
             if (prop in target) return Reflect.get(target, prop, receiver);
+            if (prop === 'gc') return deps.processGlobal?.gc;
             if (typeof prop === 'string' && selfNames.has(prop)) return receiver;
             if (typeof prop === 'string' && prop in globalThis) return (globalThis as any)[prop];
             return undefined;
           },
           has(target, prop) {
-            return prop in target || prop in globalThis;
+            return prop in target || (prop === 'gc' ? !!deps.processGlobal?.gc : prop in globalThis);
           },
           set(target, prop, value) { target[prop] = value; return true; },
         });

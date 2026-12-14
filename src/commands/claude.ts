@@ -352,7 +352,8 @@ export const claudeCmd: Command = {
     }
     // OSC 8 links for the URLs it prints (the sign-in URL is clickable), as for the native build
     // Which build an agent inside is (~/AGENTS.md, src/agent-docs.ts)
-    const env = { FORCE_HYPERLINK: '1', ...ctx.env, TABCOMPUTER_CLAUDE_BUILD: 'npm', TABCOMPUTER_CLAUDE_VERSION: CLAUDE_CODE_VERSION };
+    // The npm CLI also ships a native ripgrep binary. Use the tab's rg for Grep and Glob.
+    const env = { FORCE_HYPERLINK: '1', USE_BUILTIN_RIPGREP: '0', ...ctx.env, TABCOMPUTER_CLAUDE_BUILD: 'npm', TABCOMPUTER_CLAUDE_VERSION: CLAUDE_CODE_VERSION };
     const nodeCtx = { ...ctx, env, args: [CLAUDE_CODE_CLI_JS, ...args], stdout: '', stderr: '' };
     const exitCode = await nodeCmd.exec(nodeCtx);
     ctx.stdout += nodeCtx.stdout;

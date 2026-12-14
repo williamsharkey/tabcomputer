@@ -26,9 +26,13 @@ describe('crypto random past 64 KiB (tabcomputer#46)', () => {
     const r = await node(`const c = require('crypto');
 for (const n of [0, 1, 65536, 65537, 1 << 20]) {
   const b = c.randomBytes(n);
-  // (each 64 KiB chunk has bytes that aren't zero: none was left unfilled)
+  // A one-byte chunk can legitimately be zero. Sample it across several
+  // independent calls so a missing final write still fails the check.
   let filled = true;
-  for (let i = 0; i < n; i += 65536) if (b.subarray(i, i + 65536).every((x) => x === 0)) filled = false;
+  for (let i = 0; i < n; i += 65536) {
+    if (!b.subarray(i, i + 65536).every((x) => x === 0)) continue;
+    if (n - i !== 1 || Array.from({ length: 7 }, () => c.randomBytes(n)[i]).every(x => x === 0)) filled = false;
+  }
   console.log(n, b.length, Buffer.isBuffer(b), filled);
 }
 c.randomBytes(200000, (e, b) => console.log('cb', e, b.length));

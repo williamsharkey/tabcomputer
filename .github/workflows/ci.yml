@@ -19,7 +19,9 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # The Blink tests compile and run static Linux programs, including the
+    # runner's libc. Keep that toolchain fixed across ubuntu-latest changes.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4

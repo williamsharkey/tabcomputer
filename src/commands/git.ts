@@ -28,6 +28,43 @@ installPackIndexer();
 
 const GITHUB_SUBCOMMANDS = new Set(['clone', 'fetch', 'pull', 'push', 'ls-remote']);
 
+// git writes the pack as well as the worktree. In a temporary browser profile
+// the real limit can be much lower than the reported quota. Do not announce
+// success with hundreds of MB still queued, or keep retrying a failed clone
+// ahead of writes to unrelated files. Preserve a destination the user owns
+// or changes while the checkout is being saved.
+export async function saveClone(fs: CommandContext['fs'], dir: string, existed: boolean): Promise<string | null> {
+  let changed = false;
+  const inside = (p?: string) => p === dir || p?.startsWith(dir + '/');
+  const off = fs.onChange((_, path, dest) => { if (inside(path) || inside(dest)) changed = true; });
+  let timer: ReturnType<typeof setInterval> | undefined;
+  try {
+    await Promise.race([
+      fs.sync(),
+      new Promise<never>((_, reject) => {
+        const check = () => {
+          if (fs.storageStalled || fs.storageFull) reject(Object.assign(new Error('storage refused the checkout'), { code: 'ENOSPC' }));
+        };
+        timer = setInterval(check, 250);
+        check();
+      }),
+    ]);
+    return null;
+  } catch (e: any) {
+    const full = e?.code === 'ENOSPC';
+    let removed = false;
+    if (full && !existed && !changed) {
+      try { await fs.rm(dir, { recursive: true }); removed = true; } catch { /* report that it remains */ }
+    }
+    const reason = full ? 'browser storage refused the checkout' : (e?.message || 'storage error');
+    return `fatal: ${reason}. ${removed ? 'Removed the incomplete clone.' : 'Files may be unsaved. Keep this tab open and check doctor.'}\n`
+      + (full ? 'hint: free space or retry in a regular browser profile. Temporary profiles can have a smaller limit than the reported quota.\n' : '');
+  } finally {
+    if (timer !== undefined) clearInterval(timer);
+    off();
+  }
+}
+
 export const gitCmd: Command = {
   name: 'git',
   description: 'Version control system',
@@ -614,6 +651,8 @@ async function gitMain(ctx: CommandContext, reflog: ReflogHook = {}): Promise<nu
             await git.setConfig({ fs, dir: targetDir, path: `branch.${branch}.merge`, value: `refs/heads/${branch}` });
           } catch { /* checkout best-effort */ }
 
+          const failure = await saveClone(ctx.fs, targetDir, existed);
+          if (failure) { ctx.stderr += failure; return 128; }
           ctx.stderr += `done.\n`;
           break;
         }

@@ -228,18 +228,18 @@ describe('doctor and storage that is not persisted', () => {
 
   it('WARN says what it costs and what to do', async () => {
     const { out } = await doctor('', { persisted: false });
-    expect(storageLine(out)).toMatch(/^WARN\s+storage\s+300 MB of 10000 MB \(3\.0%\) · not persisted: the browser may delete every file here when the disk runs low, with no warning\. To keep them, bookmark this site or install it as an app, then run: doctor --persist$/);
+    expect(storageLine(out)).toMatch(/^WARN\s+storage\s+300 MB of 10000 MB \(3\.0%\) · not persisted: the browser may delete every file here when the disk runs low, with no warning\. To keep them, bookmark this site or install it as an app, then run: doctor --persist · \d+ pending writes \(\d+ bytes\)$/);
   }, 120_000);
 
   it('OK when persisted', async () => {
     const { out } = await doctor('', { persisted: true });
-    expect(storageLine(out)).toMatch(/^OK\s+storage\s+.* · persisted$/);
+    expect(storageLine(out)).toMatch(/^OK\s+storage\s+.* · persisted · \d+ pending writes \(\d+ bytes\)$/);
   }, 120_000);
 
   it('after a loss it prints the commands that put back what the lost disk had', async () => {
     store.set(LOST_KEY, JSON.stringify({ volume: 'old', at: 1, pkg: ['python3'], debian: true, toolchains: [], claude: true, signins: ['claude'] }));
     const { out } = await doctor('', { persisted: true });
-    expect(storageLine(out)).toMatch(/^WARN\s+storage\s+.* · persisted · the filesystem before this one was lost; to put back what it had: pkg install python3 ; debian install ; claude install ; claude \(sign in again\)$/);
+    expect(storageLine(out)).toMatch(/^WARN\s+storage\s+.* · persisted · the filesystem before this one was lost; to put back what it had: pkg install python3 ; debian install ; claude install ; claude \(sign in again\) · \d+ pending writes \(\d+ bytes\)$/);
   }, 120_000);
 
   it('--persist reports a refusal with what makes a browser grant it, and exits 1', async () => {

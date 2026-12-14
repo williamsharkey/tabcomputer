@@ -847,6 +847,12 @@ export class FileSystem {
    */
   get storageThrottled(): boolean { return this._throttled; }
 
+  /** Even small commits are repeatedly refused. A browser can advertise
+   * gigabytes free and still stop accepting data at a much lower limit. */
+  get storageStalled(): boolean {
+    return this._throttled && this._commitBytes <= FileSystem.COMMIT_MIN_BYTES && this._throttleStep >= 3;
+  }
+
   /** Called with true when a commit fails for lack of space, false once one succeeds again. */
   onStorageFull(fn: (full: boolean) => void): () => void {
     this._fullListeners.add(fn);

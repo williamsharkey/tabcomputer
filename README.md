@@ -257,7 +257,9 @@ into an issue at [github.com/williamsharkey/tabcomputer/issues](https://github.c
 `doctor --memory` or **Measure Memory** in Activity asks the browser for
 a memory estimate. When supported, the primary worker's share appears in
 Activity, `ps -eo pid,rss,comm`, `top` and `/proc/PID/status` for two minutes.
-The browser may wait for garbage collection. Shared and unattributed memory
+The browser may wait for garbage collection. During long Python or x86
+jobs the request can time out after 30 seconds. A program that finishes
+before the sample arrives gets no estimate. Shared and unattributed memory
 stay out of individual process estimates. The page heap and file cache can
 overlap. Do not add them together.
 

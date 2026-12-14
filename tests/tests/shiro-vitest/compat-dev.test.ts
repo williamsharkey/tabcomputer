@@ -1019,10 +1019,13 @@ const b = Buffer.from(sab, 1, 2); console.log(b[0], b.length, Buffer.from('abcde
   it('a node child of a node script exits when it is done (activity is per script)', async () => {
     await fs.writeFile('/home/user/m/c.js', `require('fs').promises.readFile('/home/user/m/c.js').then(() => console.log('child done'));`);
     const start = Date.now();
-    expect(await node(`require('fs').promises.readFile(__filename).then(() => {});
+    const output = await node(`require('fs').promises.readFile(__filename).then(() => {});
 const c = require('child_process').spawn('sh', ['-c', 'node c.js'], { stdio: [0, 1, 2] });
 console.log(c.stdout === null);
-c.on('close', (code) => console.log('closed', code));`)).toBe('true\nchild done\nclosed 0\n');
+c.on('close', (code) => console.log('closed', code));`);
+    // Parent and child share stdout and run concurrently. Both lines must
+    // appear exactly once before the parent observes a clean exit.
+    expect(['true\nchild done\nclosed 0\n', 'child done\ntrue\nclosed 0\n']).toContain(output);
     expect(Date.now() - start).toBeLessThan(30_000);
   }, 60_000);
 

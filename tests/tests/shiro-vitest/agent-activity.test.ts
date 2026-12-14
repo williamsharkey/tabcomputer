@@ -59,6 +59,23 @@ it('respects user settings and skips automatic trust in a worker from an iframe'
   expect(JSON.parse(await fs.readFile(path, 'utf8') as string)).toEqual(settings);
 });
 
+it('releases the caller when a busy guest delays measurement and ignores the late sample', async () => {
+  const p = { pid: 5, data: { worker: { memoryUrl: 'worker#123' } } } as any;
+  const kernel = { procs: new Map([[5, p]]) } as any;
+  vi.useFakeTimers();
+  try {
+    const pending = sampleWorkers(kernel, async () => {
+      await new Promise(resolve => setTimeout(resolve, 31_000));
+      return { bytes: 50, breakdown: [{ bytes: 50, attribution: [{ scope: 'DedicatedWorkerGlobalScope', url: 'worker#123' }] }] };
+    });
+    const rejected = expect(pending).rejects.toThrow('30 seconds');
+    await vi.advanceTimersByTimeAsync(30_000);
+    await rejected;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(workerBytes(p)).toBeUndefined();
+  } finally { vi.useRealTimers(); }
+});
+
 it('counts stable workers only, expires samples and rejects a reused lease', async () => {
   const p = { pid: 5, data: { worker: { memoryUrl: 'worker#123' } } } as any;
   const kernel = { procs: new Map([[5, p]]) } as any;

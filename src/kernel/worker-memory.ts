@@ -32,7 +32,18 @@ export async function sampleWorkers(kernel: Kernel, measure?: () => Promise<Memo
     const url = workerUrl(proc);
     if (url) owners.set(url, proc);
   }
-  const snapshot = await measure();
+  // A synchronous guest can hold up collection until it exits. Bound the
+  // wait for Activity and doctor, and never publish a late result.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let snapshot: MemoryBreakdown;
+  try {
+    snapshot = await Promise.race([
+      measure(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('No memory estimate after 30 seconds. Try again when busy programs finish.')), 30_000);
+      }),
+    ]);
+  } finally { clearTimeout(timer); }
   const sizes = new Map<string, number>();
   let page = 0;
   for (const entry of snapshot.breakdown) {

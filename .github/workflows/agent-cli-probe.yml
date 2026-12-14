@@ -1,22 +1,22 @@
-# Experiment for tabcomputer's agent CLI audit (second pass): runtime markers counted over
-# the whole of each CLI's linux-x64 executable.
+# Experiment for tabcomputer's agent CLI audit (sources): does crush (Go) build for
+# WebAssembly, and which Bun APIs does opencode's TypeScript use.
 name: agent-cli-probe
 on:
   push:
     branches: [experiment/agent-cli-probe]
   workflow_dispatch:
 jobs:
-  binaries:
+  sources:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
-        with: { go-version: stable }
-      - name: classify
+        with: { go-version: stable, cache: false }
+      - name: build and grep
         working-directory: probe
-        run: ./probe2.sh; cat report2.md
+        run: ./src-probe.sh; cat src-report.md
       - uses: actions/upload-artifact@v4
         with:
-          name: binaries2
-          path: probe/report2.md
+          name: sources2
+          path: probe/src-report.md

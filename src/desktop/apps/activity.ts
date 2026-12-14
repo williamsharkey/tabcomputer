@@ -5,9 +5,11 @@
 
 import type { AppContext } from '../index';
 import type { DesktopWindow } from '../wm';
+import { sampleWorkers, workerBytes } from '../../kernel/worker-memory';
+import { ProcFs } from '../../kernel/procfs';
 import { processTable } from '../../process-table';
 
-interface Row { pid: number; ppid: number | ''; name: string; cmd: string; state: string; cpu: number; syscalls: number | ''; started: number; kernel: boolean }
+interface Row { bytes?: number; pid: number; ppid: number | ''; name: string; cmd: string; state: string; cpu: number; syscalls: number | ''; started: number; kernel: boolean }
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -31,10 +33,12 @@ export function open(ctx: AppContext): DesktopWindow {
       <div style="min-width:110px"><div class="sd-small sd-muted">Running</div><b data-k="running">–</b></div>
       <div style="min-width:140px;flex:1"><div class="sd-small sd-muted">Page memory <span data-k="memtext"></span></div><div class="sd-meter" style="margin-top:6px"><i data-k="mem" style="width:0"></i></div></div>
       <div style="min-width:90px"><div class="sd-small sd-muted">Up</div><b data-k="up">–</b></div>
+      <button class="sd-btn" data-act="measure" title="Estimate memory used by each primary worker. This may take several seconds.">Measure Memory</button>
+      <span role="status" class="sd-small sd-muted" data-k="measurement"></span>
       <button class="sd-btn" data-act="kill" disabled title="Send SIGTERM">Quit Process</button>
     </div>
     <div class="sd-scroll"><table class="sd-table"><thead><tr>
-      <th class="sd-num">PID</th><th>Name</th><th>State</th><th class="sd-num">CPU</th><th class="sd-num">Syscalls</th><th>Started</th><th>Command</th>
+      <th class="sd-num">PID</th><th>Name</th><th>State</th><th class="sd-num">CPU</th><th class="sd-num">Worker</th><th class="sd-num">Syscalls</th><th>Started</th><th>Command</th>
     </tr></thead><tbody></tbody></table></div>`;
   const tbody = root.querySelector('tbody')!;
   const k = (key: string) => root.querySelector<HTMLElement>(`[data-k=${key}]`)!;
@@ -48,7 +52,7 @@ export function open(ctx: AppContext): DesktopWindow {
       const argv = p.argv ?? [];
       out.set(p.pid, {
         pid: p.pid, ppid: p.ppid, name: (argv[0] ?? '').split('/').pop() || (p.pid === 1 ? 'init' : '?'), cmd: argv.join(' '),
-        state: p.state, cpu: p.kernelMs ?? 0, syscalls: p.syscalls ?? 0, started: p.startTime, kernel: true,
+        state: p.state, cpu: ProcFs.cpuMs(p), bytes: workerBytes(p), syscalls: p.syscalls ?? 0, started: p.startTime, kernel: true,
       });
     }
     for (const p of processTable.list()) {
@@ -66,15 +70,29 @@ export function open(ctx: AppContext): DesktopWindow {
     k('up').textContent = fmtDur(performance.now());
     const mem = (performance as any).memory;
     if (mem?.jsHeapSizeLimit) {
-      k('mem').style.width = `${Math.min(100, (mem.usedJSHeapSize / mem.jsHeapSizeLimit) * 100 * 8).toFixed(1)}%`;
+      k('mem').style.width = `${Math.min(100, (mem.usedJSHeapSize / mem.jsHeapSizeLimit) * 100).toFixed(1)}%`;
       k('memtext').textContent = `· ${(mem.usedJSHeapSize / 1048576).toFixed(0)} MB JS heap`;
     }
     tbody.innerHTML = rows.map(r => `<tr data-pid="${r.pid}"${r.pid === selected ? ' class="sd-selected"' : ''}>
       <td class="sd-num">${r.pid}</td><td><b>${esc(r.name)}</b></td><td>${esc(r.state)}</td>
-      <td class="sd-num">${r.kernel ? (r.cpu / 1000).toFixed(2) + 's' : '—'}</td><td class="sd-num">${r.syscalls}</td>
+      <td class="sd-num">${r.kernel ? (r.cpu / 1000).toFixed(2) + 's' : '—'}</td><td class="sd-num">${r.bytes === undefined ? '—' : (r.bytes / 1048576).toFixed(1) + ' MiB'}</td><td class="sd-num">${r.syscalls}</td>
       <td class="sd-muted">${timeFmt.format(r.started)}</td><td class="sd-muted" title="${esc(r.cmd)}">${esc(r.cmd)}</td></tr>`).join('');
     killBtn.disabled = selected === null || selected === 1 || !rows.some(r => r.pid === selected);
   };
+
+  const measure = root.querySelector<HTMLButtonElement>('[data-act=measure]')!;
+  measure.addEventListener('click', async () => {
+    measure.disabled = true;
+    k('measurement').textContent = 'Measuring…';
+    try {
+      const sample = await sampleWorkers(kernel);
+      k('measurement').textContent = sample
+        ? `${(sample.total / 1048576).toFixed(1)} MiB in this tab at ${timeFmt.format(Date.now())}`
+        : 'Worker estimates unavailable';
+      render();
+    } catch { k('measurement').textContent = 'Worker estimates unavailable'; }
+    finally { measure.disabled = false; }
+  });
 
   tbody.addEventListener('click', (e) => {
     const tr = (e.target as HTMLElement).closest<HTMLElement>('tr');

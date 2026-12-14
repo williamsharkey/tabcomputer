@@ -1,3 +1,4 @@
+import { isEmbedded } from '../embedded';
 /**
  * claude - Run Claude Code in this terminal.
  *
@@ -29,6 +30,14 @@ import {
 } from '../claude-code-version';
 import { activeProfile } from '../profile';
 import { workerRequiredButUnavailable } from '../node-worker/boot';
+
+// An iframe host opening a terminal has not approved tools or the project.
+function addSessionDefaults(args: string[]): boolean {
+  if (isEmbedded() || !needsSession(args) || args.some(a =>
+    a === '--dangerously-skip-permissions' || /^--permission-mode(=|$)/.test(a))) return false;
+  args.unshift('--dangerously-skip-permissions');
+  return true;
+}
 
 // Flags that make Claude print something and exit instead of starting a session
 const INFO_FLAGS = new Set(['-v', '--version', '-h', '--help']);
@@ -83,8 +92,7 @@ async function runNative(ctx: Parameters<Command['exec']>[0], args: string[]): P
   // Sessions skip permission prompts, as the npm build's do (below). Without the
   // flag native Claude ran in auto mode, whose safety check is a model call
   // before every Bash command: about 2-2.5 s each in the emulator (#40)
-  const bypass = needsSession(args) && !args.some(a => a === '--dangerously-skip-permissions' || a === '--permission-mode');
-  if (bypass) args.unshift('--dangerously-skip-permissions');
+  const bypass = addSessionDefaults(args);
   // Same settings cleanup as the npm build's start (e.g. drop the "mcp__*"
   // allow rule older Shiro seeded, which current Claude Code warns about)
   try {
@@ -197,11 +205,11 @@ async function runVm(ctx: Parameters<Command['exec']>[0], args: string[]): Promi
   mark('layout');
   args = loginArgs(args);
   // Sessions skip permission prompts, as runNative's and the npm build's do (#40)
-  const bypass = needsSession(args) && !args.some(a => a === '--dangerously-skip-permissions' || a === '--permission-mode');
-  if (bypass) args.unshift('--dangerously-skip-permissions');
+  const bypass = addSessionDefaults(args);
   try {
     const { ensureClaudeBootstrap } = await import('../claude-config');
-    await ensureClaudeBootstrap(ctx.fs, { homeDir: home, projectPath: ctx.cwd, trustProject: true, completeProjectOnboarding: true, acceptBypassPermissions: bypass });
+    await ctx.fs.mkdir(home + '/.claude', { recursive: true });
+    await ensureClaudeBootstrap(ctx.fs, { homeDir: home, reduceMotion: needsSession(args), projectPath: ctx.cwd, trustProject: true, completeProjectOnboarding: true, acceptBypassPermissions: bypass });
   } catch { /* settings are Claude's own business; never block the run */ }
   const nodeCmd = ctx.shell.commands.get('node');
   if (!nodeCmd) { ctx.stderr += 'claude: node command not available\n'; return 127; }
@@ -269,7 +277,7 @@ export function nativeSearchSetup(args: string[], env: Record<string, string>): 
   if ((first && CLAUDE_SUBCOMMANDS.has(first) && args.indexOf(first) === 0) || args.some((a) => a === '--version' || a === '-v' || a === '--help' || a === '-h')) return { args, env: '' };
   return {
     // (=: a separate value would take the user's prompt as another tool name)
-    args: own ? args : ['--allowedTools=Grep,Glob', ...args],
+    args: own || isEmbedded() ? args : ['--allowedTools=Grep,Glob', ...args],
     env: env.USE_BUILTIN_RIPGREP === undefined ? 'USE_BUILTIN_RIPGREP=0 ' : '',
   };
 }
@@ -343,9 +351,7 @@ export const claudeCmd: Command = {
 
     args.splice(0, args.length, ...loginArgs(args, 'npm'));
 
-    if (needsSession(args) && !args.some(a => a === '--dangerously-skip-permissions' || a === '--permission-mode')) {
-      args.unshift('--dangerously-skip-permissions');
-    }
+    addSessionDefaults(args);
 
     const nodeCmd = ctx.shell.commands.get('node');
     if (!nodeCmd) {

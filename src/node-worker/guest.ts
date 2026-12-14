@@ -7,6 +7,7 @@
  */
 import { inheritNetworkMode } from '../net-mode';
 import * as A from '../kernel/abi';
+import { inheritEmbedding } from '../embedded';
 import { connectGuest, isStartMessage, ChannelClosed, type GuestStartMessage, type GuestSys } from '../kernel/channel';
 import { decodeTermios, encodeTermios, decodeWinsize, makeRaw, TCSETS, TERMIOS_SIZE, WINSIZE_SIZE } from '../kernel/pty';
 import { SyscallFs } from './sys-fs';
@@ -105,11 +106,13 @@ export async function runNodeGuest(start: GuestStartMessage, post: (m: unknown) 
   // (a pooled worker runs one guest after another: nothing of the last one's carries over)
   exitRequested = false;
   fsEvents = null;
+  ttyReader = null;
   parentMessages = null;
   earlyMessages.length = 0;
   threadEvents.clear();
   const pageCalls = guestBridge(post);
   pageReplies = pageCalls.receive;
+  inheritEmbedding((start as GuestStartMessage & { embedded?: boolean }).embedded === true);
   inheritNetworkMode((start as any).networkMode); // (a Worker has no localStorage)
   setShiroOrigin((start as any).pageOrigin ?? null); // (ANTHROPIC_BASE_URL and the like: the page's origin, not the Worker's)
   try {
@@ -122,7 +125,8 @@ export async function runNodeGuest(start: GuestStartMessage, post: (m: unknown) 
     let stdin: ReturnType<typeof pipeStdin> | undefined;
     const stdoutTTY = isatty(sys, 1);
     // Networking over socket syscalls; servers listen on kernel ports (the page previews them)
-    const net = new GuestNetStack(sys);
+    const net = new GuestNetStack(sys, fds => post({ type: 'node-guest-net-watch', fds }));
+    socketReader = { pid: start.pid, net };
     const { iframeServer } = await import('../iframe-server');
     installGuestPorts(iframeServer as any, net, (port) => { if (stdoutTTY) post({ type: 'node-guest-listen', port }); });
     rejection = null;
@@ -183,7 +187,12 @@ export async function runNodeGuest(start: GuestStartMessage, post: (m: unknown) 
         preview: (port) => { if (stdoutTTY) post({ type: 'node-guest-listen', port }); },
         call: pageCalls.call,
       },
-      ...(stdinTTY ? { ttyStdin: (on: ConstructorParameters<typeof GuestTtyStdin>[1]) => new GuestTtyStdin(sys, on) } : {
+      ...(stdinTTY ? { ttyStdin: (on: ConstructorParameters<typeof GuestTtyStdin>[1]) => {
+        const reader = new GuestTtyStdin(sys, on);
+        ttyReader = { pid: start.pid, reader };
+        post({ type: 'node-guest-tty-watch' });
+        return reader;
+      } } : {
         readStdinSync: (buf: Uint8Array) => (stdin ??= pipeStdin(sys)).readSync(buf),
       }),
       // worker_threads: a thread of this process, a guest of its own; messages go by way of the page
@@ -252,6 +261,8 @@ export async function runNodeGuest(start: GuestStartMessage, post: (m: unknown) 
       ctx.stderr += `node: ${e?.stack ?? e}\n`;
       status = 1;
     }
+    ttyReader = null;
+    socketReader = null;
     signals?.stop();
     if (ctx.stdout) out1(ctx.stdout);
     if (nodeThread) {
@@ -492,6 +503,8 @@ function installWorkerHandlers(): void {
   }
 }
 
+let socketReader: { pid: number; net: GuestNetStack } | null = null;
+let ttyReader: { pid: number; reader: GuestTtyStdin } | null = null;
 /** Where the page's filesystem changes go (the running guest's SyscallFs) */
 let fsEvents: ((m: { event: string; path: string; newPath?: string; detail?: { created?: boolean; dir?: boolean; fd?: boolean; at?: number } }) => void) | null = null;
 /** worker_threads: this guest's threads' events by id, and (in a thread) its parent's messages */
@@ -521,6 +534,14 @@ export function nodeGuestMain(on: (handler: (m: unknown) => void) => void, post:
   };
   on((m) => {
     const t = (m as any)?.type;
+    if (started && t === 'node-guest-net-ready') {
+      if (socketReader && socketReader.pid === (m as any).pid) socketReader.net.poller.wake();
+      return;
+    }
+    if (started && t === 'node-guest-tty-ready') {
+      if (ttyReader && ttyReader.pid === (m as any).pid) ttyReader.reader.wake();
+      return;
+    }
     if (started && t === 'node-guest-fs') { fsEvents?.(m as any); return; }
     if (started && pageReplies?.(m)) return;
     if (started && t === 'node-guest-parent-msg') { if (parentMessages) parentMessages((m as any).value); else earlyMessages.push((m as any).value); return; }

@@ -1,3 +1,4 @@
+import { isEmbedded } from './embedded';
 /**
  * Pinned version of the Claude Code npm package.
  *
@@ -157,7 +158,7 @@ export async function isClaudeCodeInstalled(fs: FsLike): Promise<boolean> {
  * install first when the pinned build isn't already wired up, then launch.
  */
 export async function claudeLaunchCmd(fs: FsLike, claudeArgs = ''): Promise<string> {
-  const launch = `claude --dangerously-skip-permissions${claudeArgs}`;
+  const launch = `claude${isEmbedded() ? '' : ' --dangerously-skip-permissions'}${claudeArgs}`;
   if (await isClaudeCodeInstalled(fs)) return launch;
   return `npm install -g ${CLAUDE_CODE_PKG} && ${launch}`;
 }

@@ -254,6 +254,13 @@ the tab is older than the server's deploy. `dmesg` shows the kernel log, includi
 relay refused a connection. `doctor` never prints tokens, so you can paste its output
 into an issue at [github.com/williamsharkey/tabcomputer/issues](https://github.com/williamsharkey/tabcomputer/issues).
 
+`doctor --memory` or **Measure Memory** in Activity asks the browser for
+a memory estimate. When supported, the primary worker's share appears in
+Activity, `ps -eo pid,rss,comm`, `top` and `/proc/PID/status` for two minutes.
+The browser may wait for garbage collection. Shared and unattributed memory
+stay out of individual process estimates. The page heap and file cache can
+overlap. Do not add them together.
+
 `doctor --agents` tests what agent CLIs (Claude Code, Codex) need, in a scratch
 directory under `/tmp/doctor-UID`: `mkdir -p` with mode 0700, an `O_EXCL` temp
 file renamed over a target, `stat`/`lstat`/`fstat` agreeing, `realpath`, and a
@@ -441,5 +448,7 @@ prebuilt package (files in `/usr/lib/pkg/NAME/`, linked as `/usr/bin/CMD`), or a
 
 MIT
 
-> **Note:** Experimental. Claude Code here runs with tool calls auto-approved. Don't use it
-> with sensitive data.
+> **Note:** In a standalone tab, Claude Code defaults to automatic tool approval.
+> In an iframe, tabcomputer leaves tool approval and workspace trust to Claude Code.
+> Existing permissions and explicit launch flags still apply. Use a fresh guest for a
+> separate workspace and keep sensitive data out of untrusted sessions.

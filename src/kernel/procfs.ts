@@ -12,10 +12,10 @@
  * blocked in kernel syscalls (2 ms or more) and in waits the engine reports
  * (SYS_shiro_sleeping; `Process.kernelMs`), for processes that make syscalls through a channel
  * (programs in workers). A busy loop shows as
- * busy, a shell waiting at its prompt as idle. Memory sizes are not known to
- * the kernel and read as 0.
+ * busy, a shell waiting at its prompt as idle. RSS uses an on-demand worker sample when available.
  */
 import * as A from './abi';
+import { workerBytes } from './worker-memory';
 import { DirFile, EventFile, ReadyListeners, TimerFile, type OpenFile } from './fd';
 import { InotifyFile } from './inotify';
 import type { FileSystem } from '../filesystem';
@@ -406,7 +406,7 @@ export class ProcFs {
     const f = [
       tid ?? p.pid, `(${p.comm.slice(0, 15)})`, tid !== undefined ? this.threadLetter(p, tid) : this.stateLetter(p), p.ppid, p.pgid, p.sid, nr, tpgid,
       0x400000, 0, 0, 0, 0, cpu - sys, sys, 0, 0, 20, 0, threadIds(p).length, 0, ticks(p.startTime - bootMs),
-      0, 0, '18446744073709551615', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, Math.ceil((workerBytes(p) ?? 0) / 4096), '18446744073709551615', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     ];
     return f.join(' ') + '\n';
   }
@@ -424,7 +424,7 @@ export class ProcFs {
       `Tgid:\t${p.pid}`, 'Ngid:\t0', `Pid:\t${tid ?? p.pid}`, `PPid:\t${p.ppid}`, 'TracerPid:\t0',
       `Uid:\t${p.ruid ?? p.uid}\t${p.uid}\t${p.suid ?? p.uid}\t${p.uid}`, `Gid:\t${p.rgid ?? p.gid}\t${p.gid}\t${p.sgid ?? p.gid}\t${p.gid}`,
       `FDSize:\t${Math.max(64, p.fds.size)}`, `Groups:\t${(p.groups ?? [p.gid]).join(' ')}`,
-      'VmPeak:\t       0 kB', 'VmSize:\t       0 kB', 'VmRSS:\t       0 kB', `Threads:\t${threadIds(p).length}`,
+      'VmPeak:\t       0 kB', 'VmSize:\t       0 kB', `VmRSS:\t${String(Math.ceil((workerBytes(p) ?? 0) / 1024)).padStart(8)} kB`, `Threads:\t${threadIds(p).length}`,
       `SigPnd:\t${hex(0n)}`, `ShdPnd:\t${hex(pending)}`, `SigBlk:\t${hex(blocked)}`, `SigIgn:\t${hex(ignored)}`, `SigCgt:\t${hex(caught)}`,
       `Cpus_allowed_list:\t0-${this.ncpu() - 1}`, 'voluntary_ctxt_switches:\t0', 'nonvoluntary_ctxt_switches:\t0',
       // The engine's lock (Blink's GIL): which thread runs guest code, when the engine says

@@ -30,7 +30,7 @@ export class GuestTtyStdin {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private cooked: Uint8Array | null = null;
   private raw = false;
-  private idle = 0;
+  private waiting = false;
   private signalsCaught = false;
   private readonly decoder = new TextDecoder();
   private readonly buf = new Uint8Array(4096);
@@ -49,7 +49,6 @@ export class GuestTtyStdin {
     this.polling = true;
     this.catchSignals();
     this.applyMode();
-    this.idle = 0;
     this.schedule(0);
   }
 
@@ -97,7 +96,16 @@ export class GuestTtyStdin {
     this.setTermios(this.raw ? encodeTermios(uvRaw(decodeTermios(this.cooked))) : this.cooked);
   }
 
+  // The page receives pty readiness and signals. Coalesce bursts into the
+  // pending read and keep a slow fallback for replaced file descriptors.
+  wake(): void {
+    if (!this.polling || !this.waiting) return;
+    if (this.timer) baseClearTimeout(this.timer);
+    this.schedule(0);
+  }
+
   private schedule(ms: number): void {
+    this.waiting = ms > 0;
     this.timer = baseSetTimeout(() => this.tick(), ms);
   }
 
@@ -108,7 +116,6 @@ export class GuestTtyStdin {
     if (ready > 0 && revents[0]) {
       const n = this.sys.read(0, this.buf);
       if (n > 0) {
-        this.idle = 0;
         const text = this.decoder.decode(this.buf.subarray(0, n), { stream: true });
         this.call(() => this.on.data(text));
       } else if (n === 0 || (n !== -A.EAGAIN && n !== -A.EINTR)) {
@@ -117,7 +124,7 @@ export class GuestTtyStdin {
         this.call(() => this.on.end());
         return;
       }
-    } else this.idle = Math.min(16, this.idle + 1);
-    if (this.polling) this.schedule(this.idle);
+    }
+    if (this.polling && !this.timer) this.schedule(ready > 0 ? 0 : 250);
   }
 }

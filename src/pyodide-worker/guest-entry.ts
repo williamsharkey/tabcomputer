@@ -1,5 +1,3 @@
-/** The browser Worker for Pyodide as a kernel guest (host.ts creates it) */
-import { pyodideGuestMain } from './guest';
+import { startGuest } from '../kernel/guest-entry';
 
-const post = self.postMessage.bind(self);
-pyodideGuestMain((h) => { self.addEventListener('message', (e: MessageEvent) => h(e.data)); }, (m) => post(m));
+startGuest(import('./guest').then(m => m.pyodideGuestMain));

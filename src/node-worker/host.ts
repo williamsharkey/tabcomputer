@@ -1,3 +1,5 @@
+import { keepIdleWorkers, registerIdlePool } from '../workspace-activity';
+import { isEmbedded } from '../embedded';
 /**
  * The page's side of node as a kernel guest (by default; TABCOMPUTER_NODE_WORKER=0 opts out):
  * `node` runs as a kernel process whose program is a Worker (guest.ts), so
@@ -5,12 +7,13 @@
  * calls really block. Needs a blocking channel (a cross-origin isolated
  * page); otherwise node runs in the page as before.
  */
+import guestURL from './guest-entry.ts?worker&url';
 import { networkMode } from '../net-mode';
 import type { CommandContext } from '../commands/index';
 import * as A from '../kernel/abi';
 import { BufferFile, type OpenFile } from '../kernel/fd';
 import type { Kernel, Runner } from '../kernel/kernel';
-import { attachThread, webWorker, workerRunner, type GuestThread, type GuestWorker } from '../kernel/worker-host';
+import { attachThread, measuredWorker, workerRunner, type GuestThread, type GuestWorker } from '../kernel/worker-host';
 import { installNodeWorkerBoot, nodeWorkerFactory, nodeWorkerMode } from './boot';
 import { isStartMessage } from '../kernel/channel';
 import { getShiroOrigin } from '../utils/shiro-origin';
@@ -27,7 +30,7 @@ function createNodeWorker(): GuestWorker {
   const factory = nodeWorkerFactory();
   if (factory) return factory();
   // The browser: a module worker built from guest-entry.ts (vite bundles it)
-  return webWorker(new Worker(new URL('./guest-entry.ts', import.meta.url), { type: 'module', name: 'node' }));
+  return measuredWorker(guestURL, 'node');
 }
 
 /** A guest on a terminal started a server: its preview pane, as for node in the page */
@@ -49,6 +52,10 @@ function openPreview(port: number): void {
  */
 function wire(w: GuestWorker, proc: Process, kernel: Kernel): void {
   let watching = false;
+  let watchingTty = false;
+  const sockets: (() => void)[] = [];
+  const unwatchSockets = () => { for (const off of sockets.splice(0)) off(); };
+  proc.onTerminate(unwatchSockets);
   const threads = new Map<number, GuestThread>();
   const toGuest = (m: unknown) => { try { w.postMessage(m); } catch { /* gone */ } };
   // (calls from claude --vm's addon stand-ins; a recording the process leaves running stops with it)
@@ -66,6 +73,33 @@ function wire(w: GuestWorker, proc: Process, kernel: Kernel): void {
         // (pbcopy, xclip, wl-copy from the guest: the page's clipboard)
         if (typeof m.text === 'string') void writeClipboard(m.text); // (kept and retried on focus when refused)
         return;
+      case 'node-guest-net-watch': {
+        unwatchSockets();
+        if (proc.exiting || !Array.isArray(m.fds)) return;
+        const wake = () => {
+          unwatchSockets();
+          toGuest({ type: 'node-guest-net-ready', pid: proc.pid });
+        };
+        for (const fd of new Set<number>(m.fds)) {
+          const file = proc.fds.get(fd);
+          if (!file || file.kind !== 'socket' || file.poll(A.POLLIN)) { wake(); break; }
+          sockets.push(file.onReady(() => { if (file.poll(A.POLLIN)) wake(); }));
+        }
+        return;
+      }
+      case 'node-guest-tty-watch': {
+        if (watchingTty || proc.exiting) return;
+        const input = proc.fds.get(0);
+        if (input?.kind !== 'pty') return;
+        watchingTty = true;
+        const wake = () => toGuest({ type: 'node-guest-tty-ready', pid: proc.pid });
+        // The same pty also announces writes to stdout. Wake only for input.
+        const ready = () => { if (input.poll(A.POLLIN)) wake(); };
+        proc.onTerminate(input.onReady(ready));
+        proc.onTerminate(proc.addSignalListener(wake));
+        ready();
+        return;
+      }
       case 'node-guest-watch': {
         // fs.watch in the guest: the filesystem's changes (every process's writes) go to it
         if (watching || !kernel.fs) return;
@@ -92,7 +126,7 @@ function wire(w: GuestWorker, proc: Process, kernel: Kernel): void {
             return tw;
           }, {
             dataSize: 1 << 20,
-            startData: { pageOrigin: getShiroOrigin(), networkMode: networkMode(), nodeThread: { file: m.file, eval: m.eval, workerData: m.workerData, argv: m.argv, env: m.env, threadId: m.threadId, stdout: m.stdout, stderr: m.stderr } },
+            startData: { embedded: isEmbedded(), pageOrigin: getShiroOrigin(), networkMode: networkMode(), nodeThread: { file: m.file, eval: m.eval, workerData: m.workerData, argv: m.argv, env: m.env, threadId: m.threadId, stdout: m.stdout, stderr: m.stderr } },
           });
         } catch (e: any) {
           ev('error', { message: String(e?.message ?? e) });
@@ -168,6 +202,7 @@ function noteClaude(p: Pooled, env?: Record<string, string | undefined>): void {
 
 /** Into the pool (or gone, when it is full). A warm Claude worker takes a cold one's place. */
 function pool(p: Pooled): void {
+  if (!keepIdleWorkers()) { discard(p); return; }
   if (idle.length >= MAX_IDLE) {
     const victim = p.claudeWarm ? idle.findIndex((x) => !x.claudeWarm) : -1;
     if (victim < 0) { discard(p); return; }
@@ -224,12 +259,19 @@ export function drainNodeWorkerPool(): void {
   for (const p of [...idle]) discard(p);
 }
 
+registerIdlePool('node', () => {
+  const count = idle.length;
+  drainNodeWorkerPool();
+  return count;
+});
+
 /** One process's use of a pooled worker, as the GuestWorker workerRunner drives */
 function lease(p: Pooled): GuestWorker {
   const l: Lease = { msg: [], err: [], exit: [] };
   p.lease = l;
   let sab: SharedArrayBuffer | null = null;
   return {
+    memoryUrl: p.w.memoryUrl,
     postMessage: (m) => { if (isStartMessage(m)) sab = m.sab; p.w.postMessage(m); },
     onMessage: (cb) => { l.msg.push(cb); },
     onError: (cb) => { l.err.push(cb); },
@@ -283,7 +325,7 @@ export function nodeWorkerRunner(): Runner {
     const w = lease(pooledWorker(p.env));
     wire(w, p, kernel);
     return w;
-  }, { dataSize: 1 << 20, startData: { pageOrigin: getShiroOrigin(), networkMode: networkMode() } })(proc, kernel));
+  }, { dataSize: 1 << 20, startData: { embedded: isEmbedded(), pageOrigin: getShiroOrigin(), networkMode: networkMode() } })(proc, kernel));
 }
 
 /** `#!/usr/bin/env node`, `#!/usr/bin/env -S node --flag`, `#!/usr/local/bin/node`: the flags after node, or null */

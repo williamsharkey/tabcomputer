@@ -18,7 +18,7 @@ import type { Shell } from '../shell';
 import type { FileSystem } from '../filesystem';
 import { Kernel, getKernel, type Runner } from '../kernel/kernel';
 import { installNet } from '../kernel/net';
-import { workerRunner, webWorker, type GuestWorker } from '../kernel/worker-host';
+import { workerRunner, measuredWorker, type GuestWorker } from '../kernel/worker-host';
 import { BufferFile, DevNull } from '../kernel/fd';
 import { type KStat, S_IFIFO, shellExitCode, SIGKILL, SIGABRT, SIGSEGV, CH_DATA, CH_STATE, CH_SYSNO, CH_ARGS, CH_NARGS, CH_RESULT, CH_SIGNAL, STATE_REQUEST, STATE_REPLY, STATE_DEAD, ESRCH } from '../kernel/abi';
 import { createChannelBuffer, KernelChannel, canWatch as canWatchChannels } from '../kernel/channel';
@@ -148,7 +148,7 @@ async function workerFactory(): Promise<() => GuestWorker> {
       };
     };
   }
-  return () => webWorker(new Worker(url, { type: 'module', name: 'blink' }));
+  return () => measuredWorker(url, 'blink');
 }
 
 /** Socket syscalls for a kernel nothing gave them to (main.ts does for the page kernel). */

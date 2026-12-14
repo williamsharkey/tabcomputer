@@ -14,6 +14,7 @@ import { needsMoreInput } from './shell-syntax';
 import { activeProfile } from './profile';
 import { pinTerminalTimers } from './node-compat/page-globals';
 import { safeMode, safeModeBanner, bootStep } from './safe-mode';
+import { onWorkspaceActivity, workspaceActive } from './workspace-activity';
 import * as agentResume from './agent-resume';
 import { sessionEnd, sessionStart } from './session-log';
 import { frozenLastTimeNotice } from './watchdog';
@@ -110,6 +111,7 @@ export class ShiroTerminal {
   // HUD state for dynamic updates
   private hud: HudState | null = null;
   private hudPanel: HudPanel | null = null;
+  private stopHudCheck?: () => void;
 
   // Reverse history search state (Ctrl+R)
   private reverseSearchMode = false;
@@ -349,6 +351,9 @@ export class ShiroTerminal {
   /** Remove this terminal for good (closing a pane). The shared iframe container stays. */
   dispose(): void {
     this.teardown?.();
+    this.stopHudCheck?.();
+    this.hudPanel?.destroy();
+    this.hudPanel = null;
     ShiroTerminal.instances.delete(this);
     const term = this.term;
     // One task later: xterm's Viewport runs a setTimeout(syncScrollArea) queued
@@ -841,7 +846,7 @@ export class ShiroTerminal {
     // reliably for viewport-relative checks, so we use a lightweight interval)
     let wasInViewport = true;
     const check = () => {
-      if (!this.hudPanel) return;
+      if (!this.hudPanel || !workspaceActive()) return;
       const inViewport = this.isHudInViewport();
       if (inViewport !== wasInViewport) {
         wasInViewport = inViewport;
@@ -856,7 +861,12 @@ export class ShiroTerminal {
     // Check on scroll, linefeed, and periodically as fallback
     this.term.onLineFeed(check);
     this.term.onScroll(check);
-    setInterval(check, 500);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const off = onWorkspaceActivity(active => {
+      clearInterval(timer);
+      if (active) { check(); timer = setInterval(check, 500); }
+    });
+    this.stopHudCheck = () => { clearInterval(timer); off(); };
   }
 
   // Keep old name as alias for backwards compatibility

@@ -27,12 +27,21 @@ class Poller {
   private waiters: { fd: number; events: number; resolve: (revents: number) => void }[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private idle = 0;
-  constructor(private sys: GuestSys) {}
+  constructor(private sys: GuestSys, private watch?: (fds: number[]) => void) {}
+
+  // A socket became readable, or a new wait joined an idle poller.
+  wake(): void {
+    if (this.idle === 0) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.idle = 0;
+    this.schedule();
+  }
 
   wait(fd: number, events: number): Promise<number> {
     return new Promise((resolve) => {
       this.waiters.push({ fd, events, resolve });
-      this.idle = 0;
+      this.wake();
       this.schedule();
     });
   }
@@ -42,6 +51,7 @@ class Poller {
     const gone = this.waiters.filter((w) => w.fd === fd);
     this.waiters = this.waiters.filter((w) => w.fd !== fd);
     for (const w of gone) w.resolve(A.POLLNVAL);
+    if (gone.length && this.idle === 250) { this.watch?.([]); this.wake(); }
   }
 
   private schedule(): void {
@@ -61,6 +71,11 @@ class Poller {
         w.resolve(revents[i]);
         return false;
       });
+    } else if (this.watch && this.idle >= 12 && ws.every(w => w.events === A.POLLIN)) {
+      // A listening or idle socket needs no 60 Hz polling. The host watches
+      // for readability, with a slow fallback for missed notifications.
+      this.idle = 250;
+      this.watch(ws.map(w => w.fd));
     } else this.idle = Math.min(16, this.idle + 1);
     this.schedule();
   }
@@ -149,7 +164,7 @@ export class GuestNetStack {
   readonly open = new Set<GuestSocket>();
   private dns = new Map<string, string>();
 
-  constructor(readonly sys: GuestSys) { this.poller = new Poller(sys); }
+  constructor(readonly sys: GuestSys, watch?: (fds: number[]) => void) { this.poller = new Poller(sys, watch); }
 
   socket(family: number, type: number): GuestSocket | number {
     const fd = this.sys.socket(family, type | A.SOCK_NONBLOCK | A.SOCK_CLOEXEC);

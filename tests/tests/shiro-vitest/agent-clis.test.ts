@@ -255,6 +255,7 @@ describe('claude --native', () => {
     expect(await argv('claude --native')).toMatch(/arg\d=--dangerously-skip-permissions\n/);
     expect(await argv("claude --native -p 'x'")).toMatch(/arg\d=--dangerously-skip-permissions\n/);
     expect(await argv('claude --native --permission-mode plan')).not.toContain('--dangerously-skip-permissions');
+    expect(await argv('claude --native --permission-mode=plan')).not.toContain('--dangerously-skip-permissions');
     expect(await argv("claude --native a 'b c'")).not.toContain('--dangerously-skip-permissions');
   }, 60_000);
 

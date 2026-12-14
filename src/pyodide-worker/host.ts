@@ -9,13 +9,15 @@
  * Needs a blocking channel (a cross-origin isolated page). python.ts keeps
  * the old in-page Pyodide for a page without one.
  */
+import { keepIdleWorkers, registerIdlePool, workspaceActive } from '../workspace-activity';
+import guestURL from './guest-entry.ts?worker&url';
 import type { CommandContext } from '../commands/index';
 import * as A from '../kernel/abi';
 import { BufferFile, type OpenFile } from '../kernel/fd';
 import type { Kernel, Runner } from '../kernel/kernel';
 import type { Process } from '../kernel/process';
 import { pyodideWorkerFactory, pyodideWorkerMode } from './boot';
-import { webWorker, workerRunner, type GuestWorker } from '../kernel/worker-host';
+import { measuredWorker, workerRunner, type GuestWorker } from '../kernel/worker-host';
 import { pyodideIndexURL } from '../python/pyodide-dist';
 import type { PyRun } from './runtime';
 
@@ -23,7 +25,7 @@ export { setPyodideWorkerFactory, pyodideWorkerMode } from './boot';
 
 function createWorker(): GuestWorker {
   const factory = pyodideWorkerFactory();
-  const w = factory ? factory() : webWorker(new Worker(new URL('./guest-entry.ts', import.meta.url), { type: 'module', name: 'pyodide' }));
+  const w = factory ? factory() : measuredWorker(guestURL, 'pyodide');
   // (it starts loading Pyodide now, before any program is given to it. The page's first
   // use asks this site whether it has the distribution, so the place can arrive after
   // the program: the worker waits for it)
@@ -50,8 +52,16 @@ export function dropSpare(): void {
   try { void w?.terminate(); } catch { /* gone */ }
 }
 
+let pending: ReturnType<typeof setTimeout> | undefined;
+registerIdlePool('pyodide', () => {
+  clearTimeout(pending);
+  const count = spare ? 1 : 0;
+  dropSpare();
+  return count;
+});
+
 function prepareSpare(): void {
-  if (spare) return;
+  if (spare || !keepIdleWorkers() || !workspaceActive()) return;
   try { spare = createWorker(); } catch { spare = null; return; }
   const mine = spare;
   mine.onError(() => { if (spare === mine) dropSpare(); });
@@ -66,7 +76,8 @@ export function takeWorker(): GuestWorker {
   if (spareTimer) clearTimeout(spareTimer);
   spareTimer = null;
   // (the next one loads while this program runs, on a thread of its own)
-  setTimeout(prepareSpare, 0);
+  clearTimeout(pending);
+  pending = setTimeout(prepareSpare, 0);
   return w;
 }
 
@@ -75,7 +86,7 @@ export function takeWorker(): GuestWorker {
  * browser's HTTP cache keeps it for the Worker) and load a Pyodide ahead.
  */
 export function warmPyodide(files: string[] = []): void {
-  if (!pyodideWorkerMode() || typeof fetch !== 'function') return;
+  if (!workspaceActive() || !pyodideWorkerMode() || typeof fetch !== 'function') return;
   void pyodideIndexURL().then((base) => {
     for (const f of new Set(files)) void fetch(base + f).then((r) => r.arrayBuffer()).catch(() => {});
   });

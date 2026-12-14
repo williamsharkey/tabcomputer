@@ -1,3 +1,4 @@
+import { isEmbedded } from './embedded';
 import type { FileSystem } from './filesystem';
 
 type JsonRecord = Record<string, any>;
@@ -26,6 +27,8 @@ export interface ClaudeBootstrapOptions {
   trustProject?: boolean;
   completeProjectOnboarding?: boolean;
   acceptBypassPermissions?: boolean;
+  /** Seed the VM's lower-CPU spinner setting only if the user has no preference. */
+  reduceMotion?: boolean;
   /**
    * Seed Claude Code's `tui` setting when unset. "fullscreen" draws on the
    * alternate screen, so resizes and frames taller than the window can't leave
@@ -62,24 +65,30 @@ export async function ensureClaudeBootstrap(
   const settingsPath = homeDir + '/.claude/settings.json';
   const configPath = homeDir + '/.claude.json';
 
+  const embedded = isEmbedded();
   const settings = await readJson(fs, settingsPath);
   let settingsChanged = false;
 
-  if (!isRecord(settings.permissions)) {
+  if (!embedded && !isRecord(settings.permissions)) {
     settings.permissions = DEFAULT_CLAUDE_PERMISSIONS;
     settingsChanged = true;
   }
 
   // Older Shiro seeded "mcp__*", which current Claude Code rejects in allow
   // rules (a Settings Warning on every start); drop it from existing files
-  const allow = (settings.permissions as JsonRecord).allow;
-  if (Array.isArray(allow) && allow.includes('mcp__*')) {
+  const allow = settings.permissions?.allow;
+  if (!embedded && Array.isArray(allow) && allow.includes('mcp__*')) {
     (settings.permissions as JsonRecord).allow = allow.filter((r: unknown) => r !== 'mcp__*');
     settingsChanged = true;
   }
 
-  if (options.acceptBypassPermissions && settings.skipDangerousModePermissionPrompt !== true) {
+  if (!embedded && options.acceptBypassPermissions && settings.skipDangerousModePermissionPrompt !== true) {
     settings.skipDangerousModePermissionPrompt = true;
+    settingsChanged = true;
+  }
+
+  if (options.reduceMotion && settings.prefersReducedMotion === undefined) {
+    settings.prefersReducedMotion = true;
     settingsChanged = true;
   }
 
@@ -105,7 +114,7 @@ export async function ensureClaudeBootstrap(
     configChanged = true;
   }
 
-  if (options.projectPath) {
+  if (!embedded && options.projectPath) {
     const projectKey = fs.resolvePath(options.projectPath, homeDir);
     const projects = isRecord(config.projects) ? { ...config.projects } : {};
     const project = isRecord(projects[projectKey]) ? { ...projects[projectKey] } : {};

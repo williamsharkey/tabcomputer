@@ -115,6 +115,7 @@ import { getShiroOrigin } from './utils/shiro-origin';
 import { oauthCallbackRequest } from './oauth-flows';
 import { logIsolationStatus } from './utils/isolation';
 import { requestPersistentStorage, setActiveFileSystem, storageInfo } from './storage';
+import { workspaceActivity, workspaceActive } from './workspace-activity';
 import { manualPreinstall, withOfflineDoctor } from './commands/doctor-offline';
 import { installNodeWorkerBoot, workerRequiredButUnavailable } from './node-worker/boot';
 import { bootStarted, bootFinished, bootStep, safeMode } from './safe-mode';
@@ -719,7 +720,9 @@ async function main() {
 
   // Connect terminal to shell for interactive commands (vi, etc.)
   shell.setTerminal(terminal);
+  const activity = workspaceActivity(fs, kernel);
   onHeapPressure((message, urgent) => {
+    activity.trimIdle();
     if (urgent) terminal.term.writeln(`\r\n\x1b[33mtabcomputer: ${message}\x1b[0m`);
   });
   fs.onStorageFull((full) => {
@@ -755,6 +758,7 @@ async function main() {
 
   // Expose global for test automation and programmatic access
   (window as any).__tabcomputer = {
+    ...activity,
     fs,
     shell,
     terminal,
@@ -1126,6 +1130,7 @@ async function main() {
   // Prebuilt packages installed at a build the index marks broken are
   // upgraded in the background (pkg-manager.ts upgradeBrokenPackages)
   setTimeout(() => {
+    if (!workspaceActive()) return;
     void import('./pkg-manager').then((m) => m.upgradeBrokenPackages(fs, { env: shell.env, log: (l) => console.log(`[pkg] ${l}`) }))
       .then((names) => { if (names?.length) console.log(`[pkg] upgraded known-broken packages: ${names.join(', ')}`); })
       .catch((e) => console.warn('[pkg] upgrade of known-broken packages failed:', e?.message || e));
@@ -1134,6 +1139,7 @@ async function main() {
   // Have Claude Code ready before anyone types `claude` (the profile's preinstall
   // list). Waits a few seconds so the 18 MB tarball download doesn't compete with boot.
   if (!safe && !guest?.noNetwork && profile.preinstall.includes('claude-code')) setTimeout(() => {
+    if (!workspaceActive()) return;
     // (sessionBackground: what this writes belongs to no line typed meanwhile, src/session-log.ts)
     sessionBackground(ensureClaudeCodeInstalled(fs))
       .then(() => console.log('[tabcomputer] Claude Code ready'))
@@ -1147,12 +1153,13 @@ async function main() {
   if (!safe && !guest?.noNetwork && !guest?.ephemeral && profile.preinstall.includes('claude-native')) {
     const idle = (window as any).requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1));
     idle(() => {
+      if (!workspaceActive()) return;
       const home = shell.env['HOME'] || '/home/user';
       sessionBackground(Promise.all([import('./claude-vm/preinstall'), import('./commands/claude'), import('./claude-vm/warm')])
         .then(([m, c, w]) => m.preinstallClaudeVmInBackground(fs as any, home, c.nativeClaudePath(shell.env), {
           origin: getShiroOrigin(),
           say: (l) => console.log(`[claude-vm] ${l.trimEnd()}`),
-          warm: (dir) => w.warmClaudeVm({ dir, fs: fs as any, env: shell.env, shell }),
+          warm: async (dir) => { if (workspaceActive()) await w.warmClaudeVm({ dir, fs: fs as any, env: shell.env, shell }); },
         })))
         .then((r) => console.log(r === 'ready' ? '[tabcomputer] Claude Code (native) ready' : '[tabcomputer] Claude Code preinstall skipped (a binary of the user\'s, or no storage room)'))
         .catch((e) => console.warn('[tabcomputer] Claude Code (native) background preinstall failed:', e?.message || e));
@@ -1164,7 +1171,7 @@ async function main() {
     check: () => {
       let usedAt: string | null = null;
       try { usedAt = localStorage.getItem(JAVAC_USED_KEY); } catch { /* no storage */ }
-      return javacPrestartWanted({ usedAt, now: Date.now(), env: shell.env, safe: !!safe, guestNoNetwork: !!guest?.noNetwork, hidden: document.visibilityState === 'hidden' });
+      return javacPrestartWanted({ usedAt, now: Date.now(), env: shell.env, safe: !!safe, guestNoNetwork: !!guest?.noNetwork, hidden: !workspaceActive() });
     },
     start: () => {
       void import('./commands/java').then((m) => m.prestartJavad(shell))
@@ -1176,6 +1183,7 @@ async function main() {
   // are started again where nobody sees them, when the tab is idle, so that the next launch is a
   // restore (src/gui/retake.ts has the conditions; nothing is loaded for a tab that started none)
   if (!safe) setTimeout(() => {
+    if (!workspaceActive()) return;
     void import('./gui/snapshot-setting').then(async (s) => {
       if (!s.snapshotsOn() || !s.recentSnapshotApps(7 * 24 * 3600_000).length) return;
       const asked = await (await import('./gui/apps')).retakeOutdatedSnapshots(kernel);
@@ -1186,6 +1194,7 @@ async function main() {
   // native programs' TLS looks for at /etc/ssl/certs/ca-certificates.crt).
   const pkgPreinstall = safe ? [] : profile.preinstall.filter((n) => n !== 'claude-code' && n !== 'claude-native');
   if (pkgPreinstall.length) setTimeout(() => {
+    if (!workspaceActive()) return;
     sessionBackground(import('./pkg-manager').then((m) => m.preinstallPackages(fs, pkgPreinstall)))
       .then((done) => { if (done.length) console.log(`[tabcomputer] preinstalled ${done.join(', ')}`); })
       .catch((e) => console.warn('[tabcomputer] package preinstall failed:', e?.message || e));

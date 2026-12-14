@@ -14,6 +14,35 @@ byte ranges of the server's copy of the unchanged release file (the
 preinstall, below). tabcomputer never serves extracted or changed code: only
 Anthropic's file, whole or in byte ranges.
 
+## Terminal CPU use and permission prompts
+
+When a VM session starts, tabcomputer sets `prefersReducedMotion` to true
+in `~/.claude/settings.json` if the setting is absent. Set it to false to
+keep the animated spinner. A Node worker gets notifications of terminal
+input and idle socket readability. A slower poll covers missed notifications.
+
+In an iframe, all three builds leave permission and project trust decisions
+to Claude Code. The launcher adds no bypass flag or Grep/Glob allow rule.
+Node workers inherit the same behavior. A user's existing settings, trusted
+projects and explicit CLI arguments still apply.
+
+Run `PROFILE=1 node tests/browser/claude-stall.mjs URL` against a server
+with the production module pack. Use `REDUCE_MOTION=0` or `1` to override
+the test profile. This runs Claude Code 2.1.316 with a local model stand-in
+that sends a text delta every 100 ms. Each sample covers ten seconds.
+The Chrome DevTools Protocol reports CPU time for all renderer processes
+in the test browser, including the page and the worker.
+
+| Build on the same Mac | Idle CPU s/min | Streaming CPU s/min | Idle poll calls in 10 s |
+| --- | ---: | ---: | ---: |
+| 1068, animations enabled | 1.79 | 6.18 | 1,046 |
+| 1068, reduced motion | 1.60 | 2.87 | 1,056 |
+| 1069, defaults | 0.51 | 1.09 | 79 |
+
+These are individual local samples from 2026-12-14. The profiler recorded
+zero long tasks in these samples. CPU time varies with the browser, machine
+and workload. The samples exclude startup and provider latency.
+
 ## The preinstalled build
 
 tabcomputer's profile has `preinstall: claude-native`: at the first idle

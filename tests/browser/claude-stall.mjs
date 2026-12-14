@@ -10,6 +10,8 @@
 //
 //   npm run build && PORT=5299 STATIC_DIR=$PWD/dist node server.mjs &
 //   CLAUDE_BUILD=vm|native|npm node tests/browser/claude-stall.mjs [URL]
+// PROFILE=1 uses the production VM pack and measures idle and streaming renderer CPU.
+// REDUCE_MOTION=0 or 1 overrides the profile's animation setting for a comparison.
 // vm (the default here) and native need bench/.cache/fixtures/{claude-native,ld-musl-x86_64.so.1}
 // copied to dist/__bench/ (bench/README.md). native (`claude --x86`) reaches the stand-in through
 // the relay: API_PORT=5311 with TABCOMPUTER_TCP_RELAY=1 TABCOMPUTER_TCP_PORTS=80,443,5311
@@ -30,6 +32,8 @@ const START_MS = build === 'native' ? 240_000 : build === 'vm' ? 150_000 : 60_00
 const TURN_MS = build === 'native' ? 60_000 : 20_000; // one tool call and the request after it
 // SEARCH=1 exercises real search tools with a local stand-in for the model (#151).
 const search = process.env.SEARCH === '1';
+const profile = process.env.PROFILE === '1'; // vm, production pack, no native fixture
+let streaming = false;
 const ROUNDS = search ? 2 : Number(process.env.ROUNDS || 8);
 const found = new Set();
 const KEY = 'sk-ant-api03-' + 'x'.repeat(80) + '-standin00AA';
@@ -81,6 +85,23 @@ const api = createServer((req, res) => {
     res.writeHead(200, { ...cors, 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
     const ev = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
     ev('message_start', { message: msg });
+    if (main && mode === 'profile') {
+      ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
+      let i = 0;
+      streaming = true;
+      const timer = setInterval(() => {
+        const text = ++i === 150 ? DONE : 'word ' + i + ' ';
+        ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text } });
+        if (i < 150) return;
+        clearInterval(timer);
+        ev('content_block_stop', { index: 0 });
+        ev('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: i } });
+        ev('message_stop', {});
+        res.end();
+      }, 100);
+      res.on('close', () => clearInterval(timer));
+      return;
+    }
     // one call at a time: the next only in the request that brings the last one's result
     const wantsTool = main && (!lastId || hasResult) && ((mode === 'go' && toolCalls < ROUNDS) || (mode === 'stall' && !lastId.startsWith('toolu_stall')));
     if (wantsTool) {
@@ -184,7 +205,7 @@ try {
   await page.waitForTimeout(2500);
   await sh('mkdir -p ~/proj');
   if (search) await sh('echo search-marker-704 > ~/proj/needle-837.txt');
-  if (build !== 'npm' && !(search && build === 'vm')) {
+  if (!profile && build !== 'npm' && !(search && build === 'vm')) {
     await page.evaluate(async () => {
       for (const [src, dst] of [['/__bench/claude-native', '/home/user/.local/bin/claude'], ['/__bench/ld-musl-x86_64.so.1', '/lib/ld-musl-x86_64.so.1']]) {
         const r = await fetch(src);
@@ -195,7 +216,7 @@ try {
     });
   }
   // The key approved, onboarding done, the bypass warning accepted: no prompts
-  await page.evaluate(async ({ key }) => {
+  await page.evaluate(async ({ key, motion }) => {
     const fs = window.__tabcomputer.fs;
     let j = {};
     try { j = JSON.parse(await fs.readFile('/home/user/.claude.json', 'utf8')); } catch {}
@@ -205,9 +226,11 @@ try {
     let st = {};
     try { st = JSON.parse(await fs.readFile('/home/user/.claude/settings.json', 'utf8')); } catch {}
     st.skipDangerousModePermissionPrompt = true;
+    // The stall check uses the moving spinner as its heartbeat.
+    if (motion !== undefined) st.prefersReducedMotion = motion === '1';
     await fs.mkdir('/home/user/.claude', { recursive: true }).catch(() => {});
     await fs.writeFile('/home/user/.claude/settings.json', JSON.stringify(st));
-  }, { key: KEY });
+  }, { key: KEY, motion: profile ? process.env.REDUCE_MOTION : '0' });
   await page.evaluate(() => window.__shiroDesktopCtx.openTerminal({ cwd: '/home/user/proj' }));
   await page.waitForTimeout(1000);
   await typeIn(`export ANTHROPIC_BASE_URL=${BASE} ANTHROPIC_API_KEY=${KEY}\r`);
@@ -217,40 +240,63 @@ try {
   let t0 = Date.now();
   let pid = await start();
   console.log(`     (claude --${flag}: prompt in ${((Date.now() - t0) / 1000).toFixed(1)} s, pid ${pid})`);
-  let ms = await killAndWait('TERM', pid, 30_000);
-  check(ms != null, `SIGTERM at the idle prompt ends claude --${flag}${ms != null ? ` (${ms} ms)` : ' (still running after 30 s)'}`);
-  if (ms == null) await killAndWait('KILL', pid, 15_000);
+  if (profile) {
+    const cdp = await browser.newBrowserCDPSession();
+    const cpu = async () => (await cdp.send('SystemInfo.getProcessInfo')).processInfo
+      .filter(p => p.type === 'renderer').reduce((sum, p) => sum + p.cpuTime, 0);
+    const measure = async label => {
+      if ((await sh('profile start -d 30 ' + label)).code) throw new Error('Could not start the profiler');
+      const base = await cpu(), t = performance.now();
+      await page.waitForTimeout(10000);
+      const seconds = (performance.now() - t) / 1000;
+      const used = await cpu() - base;
+      console.log(label, (used * 60 / seconds).toFixed(2), 'renderer CPU seconds/min', (await sh('profile stop')).out);
+    };
+    await measure('idle');
+    mode = 'profile';
+    await say('stream');
+    const startTime = Date.now();
+    while (!streaming && Date.now() - startTime < TURN_MS) await page.waitForTimeout(50);
+    if (!streaming) throw new Error('Stream did not start');
+    await measure('stream');
+    await waitScreen(/from-the-stand-in/, TURN_MS, 'end of stream');
+    check(await killAndWait('TERM', pid, 30_000) != null, 'ends after streaming');
+  } else {
+    let ms = await killAndWait('TERM', pid, 30_000);
+    check(ms != null, `SIGTERM at the idle prompt ends claude --${flag}${ms != null ? ` (${ms} ms)` : ' (still running after 30 s)'}`);
+    if (ms == null) await killAndWait('KILL', pid, 15_000);
 
-  // ── 2. tool calls in a row, FIFOs under /tmp ──
-  pid = await start();
-  mode = 'go';
-  t0 = Date.now();
-  await say('go');
-  const done = await waitScreen(new RegExp(DONE), ROUNDS * TURN_MS + START_MS, `the reply after ${ROUNDS} tool calls`).then(() => true, (e) => { console.log(String(e.message).split('\n').slice(0, 12).join('\n')); return false; });
-  if (search) {
-    check(found.has('toolu_standin0'), 'Grep found the marker in needle-837.txt');
-    check(found.has('toolu_standin1'), 'Glob matched needle-837.txt');
-  }
-  check(done && toolCalls === ROUNDS && results >= ROUNDS, `${ROUNDS} ${search ? "search" : "Bash"} calls, each result answered by the next request (${toolCalls} calls, ${results} results, ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    // ── 2. tool calls in a row, FIFOs under /tmp ──
+    pid = await start();
+    mode = 'go';
+    t0 = Date.now();
+    await say('go');
+    const done = await waitScreen(new RegExp(DONE), ROUNDS * TURN_MS + START_MS, `the reply after ${ROUNDS} tool calls`).then(() => true, (e) => { console.log(String(e.message).split('\n').slice(0, 12).join('\n')); return false; });
+    if (search) {
+      check(found.has('toolu_standin0'), 'Grep found the marker in needle-837.txt');
+      check(found.has('toolu_standin1'), 'Glob matched needle-837.txt');
+    }
+    check(done && toolCalls === ROUNDS && results >= ROUNDS, `${ROUNDS} ${search ? "search" : "Bash"} calls, each result answered by the next request (${toolCalls} calls, ${results} results, ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 
-  // ── 3. the request after a tool result is never answered ──
-  if (done) {
-    mode = 'stall';
-    await say('stall');
-    const t1 = Date.now();
-    while (!stalled && Date.now() - t1 < TURN_MS + START_MS) await page.waitForTimeout(250);
-    check(stalled > 0, 'the request carrying the tool result reached the stand-in, which holds it');
-    // Alive while it waits: the spinner and its timer keep drawing
-    const a = (await agentTerm()).screen;
-    await page.waitForTimeout(build === 'native' ? 8000 : 4000);
-    const b = (await agentTerm()).screen;
-    check(a !== b, 'claude keeps drawing while the model is silent (its event loop runs)');
-    check(await alive(pid), 'and is still running');
-    ms = await killAndWait('TERM', pid, 30_000);
-    check(ms != null, `SIGTERM ends it while it waits for the model${ms != null ? ` (${ms} ms)` : ' (still running after 30 s)'}`);
-    if (ms == null) {
-      const k = await killAndWait('KILL', pid, 15_000);
-      console.log(`     (SIGKILL: ${k != null ? `gone in ${k} ms` : 'still there after 15 s'})`);
+    // ── 3. the request after a tool result is never answered ──
+    if (done) {
+      mode = 'stall';
+      await say('stall');
+      const t1 = Date.now();
+      while (!stalled && Date.now() - t1 < TURN_MS + START_MS) await page.waitForTimeout(250);
+      check(stalled > 0, 'the request carrying the tool result reached the stand-in, which holds it');
+      // Alive while it waits: the spinner and its timer keep drawing
+      const a = (await agentTerm()).screen;
+      await page.waitForTimeout(build === 'native' ? 8000 : 4000);
+      const b = (await agentTerm()).screen;
+      check(a !== b, 'claude keeps drawing while the model is silent (its event loop runs)');
+      check(await alive(pid), 'and is still running');
+      ms = await killAndWait('TERM', pid, 30_000);
+      check(ms != null, `SIGTERM ends it while it waits for the model${ms != null ? ` (${ms} ms)` : ' (still running after 30 s)'}`);
+      if (ms == null) {
+        const k = await killAndWait('KILL', pid, 15_000);
+        console.log(`     (SIGKILL: ${k != null ? `gone in ${k} ms` : 'still there after 15 s'})`);
+      }
     }
   }
   const prompt = await sh('echo side-shell-answers');

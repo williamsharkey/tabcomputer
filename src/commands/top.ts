@@ -78,7 +78,7 @@ async function frame(ctx: CommandContext, opts: Options, cpu: { last: number[] |
   infos.sort((a, b) => b.cpuMs - a.cpuMs || a.pid - b.pid);
   const user = (u: string) => (u.length > 8 ? u.slice(0, 7) + '+' : u.padEnd(8));
   for (const p of infos as Info[]) {
-    lines.push(`${String(p.pid).padStart(pw)} ${user(p.user)}  20   0       0      0      0 ${p.state[0]}   0.0   0.0 ${timePlus(p.cpuMs).padStart(9)} ${opts.fullCommand ? p.args : p.comm}`);
+    lines.push(`${String(p.pid).padStart(pw)} ${user(p.user)}  20   0       0 ${String(p.rss ?? 0).padStart(6)}      0 ${p.state[0]}   0.0   0.0 ${timePlus(p.cpuMs).padStart(9)} ${opts.fullCommand ? p.args : p.comm}`);
   }
   return lines;
 }

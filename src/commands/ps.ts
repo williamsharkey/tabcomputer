@@ -18,7 +18,7 @@ export interface Info {
   pid: number; ppid: number; pgid: number; sid: number;
   state: string; uid: number; user: string;
   cpuMs: number; startMs: number; tty: string;
-  comm: string; args: string;
+  comm: string; args: string; rss?: number;
 }
 
 /** A column: header, width, right-aligned, value */
@@ -57,7 +57,7 @@ def(['time', 'cputime'], 'TIME', 8, true, (p) => cpuTime(p.cpuMs));
 def(['times', 'cputimes'], 'TIME', 6, true, (p) => String(Math.floor(p.cpuMs / 1000)));
 def(['etime'], 'ELAPSED', 11, true, (p) => elapsed(Date.now() - p.startMs));
 def(['etimes'], 'ELAPSED', 7, true, (p) => String(Math.floor((Date.now() - p.startMs) / 1000)));
-def(['rss', 'rssize', 'rsz'], 'RSS', 5, true, () => '0');
+def(['rss', 'rssize', 'rsz'], 'RSS', 5, true, p => String(p.rss ?? 0));
 def(['vsz', 'vsize'], 'VSZ', 6, true, () => '0');
 def(['%cpu', 'pcpu', 'c'], '%CPU', 4, true, (p) => { const t = Date.now() - p.startMs; return (t > 0 ? (100 * p.cpuMs) / t : 0).toFixed(1); });
 def(['%mem', 'pmem'], '%MEM', 4, true, () => '0.0');
@@ -113,6 +113,7 @@ async function infoOf(ctx: CommandContext, p: ReturnType<typeof processTable.lis
     const ttyNr = Number(f[4]);
     if (ttyNr) info.tty = (ttyNr >> 8) === 136 ? `pts/${ttyNr & 0xff}` : (ttyNr >> 8) === 4 ? `tty${ttyNr & 0xff}` : '?';
     const status = await read('status');
+    info.rss = Number(status?.match(/^VmRSS:\s+(\d+)/m)?.[1] ?? 0);
     const uid = status ? /^Uid:\s+(\d+)/m.exec(status) : null;
     if (uid) { info.uid = Number(uid[1]); info.user = users.get(info.uid) ?? String(info.uid); }
     const cmdline = await read('cmdline');

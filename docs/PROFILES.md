@@ -206,3 +206,26 @@ data, so nothing is carried over from the old names:
   `tests/tests/shiro-vitest/` directory and the `@shiro/` import alias. They are
   invisible to users. Renaming them is churn that conflicts with every
   branch in flight, so it is better done once the parallel work has landed.
+
+## Embedded workspace activity
+
+A same-origin host can call the following on the frame's
+`window.__tabcomputer` after boot. No cross-origin message channel is opened.
+
+- `await setActivity('background')` keeps jobs running, skips optional boot
+  tasks when they come due, and stops polling for terminal banner visibility.
+  A hidden document also enters this state. After 30 seconds tabcomputer
+  releases idle Node and spare Pyodide workers and sweeps idle file data.
+  A host that hides an iframe with CSS needs to signal that change itself.
+- `trimIdle()` runs the cleanup now. It returns the number of idle workers
+  released and the bytes dropped from the filesystem cache. The next run
+  can start a fresh worker.
+- `await setActivity('paused')` also flushes pending writes and stops retaining
+  idle workers. Check `pendingWrites` and `unsupported` on the result.
+  Running kernel jobs continue and their PIDs appear in `unsupported`.
+  No jobs are signalled. The `stopped` list is empty.
+- `await setActivity('active')` re-enables optional activity when the
+  document is visible. Commands and skipped boot tasks are never replayed.
+
+Use `?preinstall=manual` to suppress optional downloads from the start.
+Changing activity leaves work already in progress alone.

@@ -20,6 +20,16 @@ export interface GuestWorker {
   onExit?(cb: (code: number) => void): void;
   /** The underlying Worker (diagnostics, tests) */
   native?: unknown;
+  /** Unique per underlying browser worker, including across pool leases. */
+  memoryUrl?: string;
+}
+
+// The browser identifies a worker by URL in its memory breakdown. Fragments
+// distinguish two copies of the same program without changing the HTTP cache key.
+export function measuredWorker(src: string, name: string): GuestWorker {
+  const url = new URL(src, document.baseURI);
+  url.hash = 'tc-' + crypto.randomUUID();
+  return { ...webWorker(new Worker(url, { type: 'module', name })), memoryUrl: url.href };
 }
 
 /** Adapter for a browser Worker. */

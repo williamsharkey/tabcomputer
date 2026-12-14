@@ -149,7 +149,8 @@ export function toggleSpotlight(ctx: AppContext): void {
     if (!q) ranked = [...items.filter(i => i.kind === 'app'), ...items.filter(i => i.kind === 'recent').slice(0, 5)];
     else {
       ranked = items
-        .map(i => ({ i, s: fuzzyScore(q, i.kind === 'file' || i.kind === 'dir' ? i.title : i.key) }))
+        // An app's searchable id must not penalize its visible name (Settings vs settings.json).
+        .map(i => ({ i, s: Math.max(fuzzyScore(q, i.title), fuzzyScore(q, i.kind === 'file' || i.kind === 'dir' ? i.title : i.key)) }))
         .filter(x => x.s >= 0)
         .sort((a, b) => b.s - a.s || KIND_RANK[a.i.kind] - KIND_RANK[b.i.kind])
         .map(x => x.i);

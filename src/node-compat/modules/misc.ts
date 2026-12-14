@@ -573,7 +573,11 @@ export function createMiscModule(name: string, deps: MiscDeps): any | null {
       },
       getHeapStatistics: () => ({ total_heap_size: 0, used_heap_size: 0, heap_size_limit: 0 }),
       getHeapSpaceStatistics: () => [],
-      setFlagsFromString: () => {},
+      // --expose-gc gives the program a gc(), as node's: a page can't collect on demand, so it is a
+      // no-op (Qwen Code's entry sets the flag, then reads gc with vm.runInNewContext('gc'))
+      setFlagsFromString: (flags: string) => {
+        if (/--expose[-_]gc\b/.test(String(flags))) (globalThis as any).gc ??= exposedGc;
+      },
     };
 
     case 'assert':
@@ -717,3 +721,6 @@ export function createMiscModule(name: string, deps: MiscDeps): any | null {
     default: return null;
   }
 }
+
+/** node --expose-gc's gc(): a no-op here (the page's engine collects when it decides to) */
+export function exposedGc(): void { /* nothing to do */ }

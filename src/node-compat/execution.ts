@@ -46,7 +46,7 @@ import { loadBrowserPackages } from './browser-packages';
 import { patchPackageSource } from './source-patches';
 import { createHttpModule, createHttpsModule, createHttp2Module } from './modules/http';
 import { createNetModule, createTlsModule } from './modules/net-tls';
-import { createMiscModule } from './modules/misc';
+import { createMiscModule, exposedGc } from './modules/misc';
 import type { WorkerPorts } from './modules/worker-ports';
 import { createAppShim } from './shims/app-shims';
 import { getShiroOrigin } from '../utils/shiro-origin';
@@ -217,6 +217,7 @@ export async function executeNodeScript(
     const fakeProcess = createFakeProcess(ctx, fileArgs, scriptPath, stdoutBuf, stderrBuf, _st, processEvents, pendingPromises, FakeBuffer);
     if (opts.node) {
       fakeProcess.execArgv = [...opts.node.execArgv];
+      if (opts.node.execArgv.some((a) => /^--expose[-_]gc$/.test(a))) (globalThis as any).gc ??= exposedGc;
       if (opts.node.noDeprecation) (fakeProcess as any).noDeprecation = true;
       if (opts.node.noWarnings || opts.node.disableWarnings.length) {
         (fakeProcess as any).warningFilter = { all: opts.node.noWarnings, disabled: opts.node.disableWarnings };

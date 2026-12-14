@@ -31,6 +31,7 @@ export interface PreinstallOptions {
   /** The page's origin (getShiroOrigin) */
   origin: string;
   fetch?: typeof fetch;
+  background?: boolean;
   say?: (s: string) => void;
   /** Another release than the pinned one (tests) */
   release?: { version: string; platform: string; sha256: string; size: number };
@@ -126,7 +127,7 @@ export async function ensurePreinstalledClaudeVm(fs: VmFs, home: string, opts: P
     say(`Downloading Claude Code ${p.version} (the part tabcomputer runs, about 55 MB)...\n`);
     const t0 = Date.now();
     let shown = 0;
-    const { graph, bytes } = await fetchBunGraph(p.size, httpRangeGet(pinnedReleaseUrl(opts.origin, p), opts.fetch), {
+    const { graph, bytes } = await fetchBunGraph(p.size, httpRangeGet(pinnedReleaseUrl(opts.origin, p) + (opts.background ? '?preinstall=1' : ''), opts.fetch), {
       onProgress: (n) => {
         if (n - shown < 16 * 2 ** 20) return;
         shown = n;
@@ -156,7 +157,7 @@ export async function preinstallClaudeVmInBackground(fs: VmFs, home: string, nat
     const est = await navigator.storage?.estimate?.();
     if (est?.quota && est.quota - (est.usage ?? 0) < 400 * 2 ** 20) return 'skipped';
   } catch { /* unknown: go on */ }
-  const ready = await ensurePreinstalledClaudeVm(fs, home, opts);
+  const ready = await ensurePreinstalledClaudeVm(fs, home, { ...opts, background: true });
   if (opts.warm) {
     try { await opts.warm(ready.dir); }
     catch (e: any) { console.warn('[tabcomputer] Claude Code module warm-up failed:', e?.message || e); }

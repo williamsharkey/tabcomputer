@@ -378,6 +378,8 @@ describe('link: what the setup downloaded, by the path it took', () => {
     expect(classifyUrl(`${o}/debian/chunks/ab/cdef`, o)).toEqual({ path: 'site', label: 'Debian packages' });
     expect(classifyUrl(`${o}/debian/layers/set?packages=jq`, o)).toEqual({ path: 'site', label: 'Debian packages' });
     expect(classifyUrl(`${o}/pyodide/numpy.whl`, o)).toEqual({ path: 'site', label: 'Pyodide' });
+    expect(classifyUrl('/claude-releases/1/linux/claude?preinstall=1', o)).toBeNull();
+    expect(classifyUrl('/claude-releases/1/linux/claude', o)).toEqual({ path: 'site', label: 'Claude Code' });
     expect(classifyUrl('/pkg/python3/python.wasm', o)).toEqual({ path: 'site', label: 'tabcomputer packages' });
     expect(classifyUrl(`${o}/git-proxy/github.com/a/b/info/refs`, o)).toEqual({ path: 'relay', label: 'git' });
     // a local build takes its packages from the site

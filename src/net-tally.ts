@@ -55,6 +55,8 @@ export function classifyUrl(url: string, origin: string): { path: NetPath; label
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
   // (a build served from another host takes its packages from the site: src/pkg-manager.ts's mirror)
   if (u.origin === origin || u.hostname === 'tabcomputer.com' || u.hostname === 'shiro.computer') {
+    // The boot install can finish during a command whose link needs no downloads.
+    if (u.pathname.startsWith('/claude-releases/') && u.searchParams.get('preinstall') === '1') return null;
     for (const [re, path, label] of SITE) if (re.test(u.pathname)) return { path, label };
     return null;
   }

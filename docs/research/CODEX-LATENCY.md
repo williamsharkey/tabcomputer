@@ -24,6 +24,27 @@ After reload with npm blocked, the CLI printed its version in 1.0–1.3 s.
 Opening the cached CLI from the dock reached its first screen in 5.7 s.
 The following earlier trials measure different work, including a turn.
 
+A larger set of 42 pairs on this Mac gave median first contentful paint
+of 272.5 ms before and 292.5 ms after (load event 125 and 127 ms).
+The ordering varied with which build ran first. Both made 35 startup
+requests. These timings do not establish that paint cost is unchanged.
+
+## Input during first use
+
+Build 1067 prepares Claude's background module pack in a worker. Two local
+Chromium runs during a first Codex install recorded peak Shift dispatch
+delays of 17 and 24 ms. A production run reached 135 ms. A second run
+with heavy swapping reached 1,025 ms. The trace showed some delays before
+saving began and a main-thread task of 549 ms in the IndexedDB commit pump.
+
+Build 1068 moves the large IndexedDB copies to the Codex worker. It writes
+the same file blocks in batches of at most 8 MiB. The page publishes the
+file names and the release marker. An earlier complete cache still works.
+Use `node tests/browser/codex.mjs URL --with-claude-pack` against a server
+with the production Claude pack to exercise both paths. Check the timing
+on the target hardware. OS memory pressure can delay even a page waiting
+for the network.
+
 ## First response
 
 The live tab was signed out. To measure one real reply, the tab ran Codex and
@@ -72,8 +93,7 @@ processes every 100 ms. The median first message was **12.38 s through npm**
 and **7.10 s directly**. Request-to-message latency was 0.11–0.18 s.
 The direct command used the installed executable at
 `/usr/local/lib/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex`.
-The next optimization worth testing is starting that executable directly
-while preserving npm's helper paths and signal handling.
+Build 1066 uses that direct path when it finds the npm installation.
 
 Three independent Mac runs using its own sign-in gave first messages at
 4.44, 12.11 and 3.37 seconds, and final messages at 9.44, 16.37 and 5.09

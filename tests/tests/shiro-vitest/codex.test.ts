@@ -1,3 +1,4 @@
+import { stageBlocks, type Stage } from '@shiro/fs-stage';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { createTestShell, run } from './helpers';
@@ -11,6 +12,11 @@ vi.mock('@shiro/codex/release', async importOriginal => {
   return { ...release, SIZES: Object.fromEntries(release.PATHS.map(path => [path, 4])) };
 });
 const files = () => Object.fromEntries(PATHS.map(path => [path, new Uint8Array([127,69,76,70])])) as Files;
+async function download(_signal: AbortSignal, _say: unknown, stages: Record<keyof Files, Stage>) {
+  const data = files();
+  for (const path of PATHS) await stageBlocks(stages[path], data[path]);
+  return data;
+}
 const quiet = () => {};
 beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -42,7 +48,7 @@ it('goes directly to the binary next to an existing npm launcher', async () => {
 
 it('uses the complete pinned cache offline and repairs missing files or outdated markers', async () => {
   const { fs } = await createTestShell();
-  const get = vi.fn(async () => files());
+  const get = vi.fn(download);
   const launch = (offline=false) => ensureCodex(fs,quiet,undefined,offline,get);
   await expect(launch(true)).rejects.toThrow('offline');
   expect(get).not.toHaveBeenCalled();
@@ -61,11 +67,11 @@ it('uses the complete pinned cache offline and repairs missing files or outdated
 it('shares one download and lets an individual caller cancel', async () => {
   const { fs } = await createTestShell();
   const controller = new AbortController();
-  const get = vi.fn(async (signal: AbortSignal) => {
+  const get = vi.fn(async (...args: Parameters<typeof download>) => {
     controller.abort();
     await Promise.resolve();
-    expect(signal.aborted).toBe(false);
-    return files();
+    expect(args[0].aborted).toBe(false);
+    return download(...args);
   });
   const first = ensureCodex(fs,quiet,controller.signal,false,get);
   const second = ensureCodex(fs,quiet,undefined,false,get);
@@ -76,8 +82,10 @@ it('shares one download and lets an individual caller cancel', async () => {
 
 it('does not publish a failed write and allows a clean retry', async () => {
   const { fs } = await createTestShell();
-  const get = vi.fn(async () => files());
-  vi.spyOn(fs,'sync').mockRejectedValueOnce(new Error('storage full'));
+  const get = vi.fn(download);
+  // Persist the reservations, then fail when publishing the executable nodes.
+  const sync = fs.sync.bind(fs);
+  vi.spyOn(fs, 'sync').mockImplementationOnce(sync).mockRejectedValueOnce(new Error('storage full'));
   await expect(ensureCodex(fs,quiet,undefined,false,get)).rejects.toThrow('storage full');
   expect(await fs.exists(ROOT+'/.ready')).toBe(false);
   expect(await fs.exists(ROOT+'/bin/codex')).toBe(false);
@@ -89,7 +97,9 @@ it('releases a stalled save and does not mark it ready', async () => {
   const { fs } = await createTestShell();
   vi.spyOn(fs, 'storageStalled', 'get').mockReturnValue(true);
   vi.spyOn(fs, 'sync').mockImplementationOnce(() => new Promise<void>(() => {}));
-  await expect(ensureCodex(fs, quiet, undefined, false, async () => files())).rejects.toThrow('storage refused');
+  const get = vi.fn(download);
+  await expect(ensureCodex(fs, quiet, undefined, false, get)).rejects.toThrow('storage refused');
+  expect(get).not.toHaveBeenCalled();
   expect(await fs.exists(ROOT + '/.ready')).toBe(false);
   expect(await fs.exists(ROOT + '/bin/codex')).toBe(false);
 });

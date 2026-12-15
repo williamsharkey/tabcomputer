@@ -5,6 +5,7 @@
  * server confirmed.
  */
 import { currentBoundaryStatement, discardGuest, type GuestInfo } from '../guest';
+import { placePopover } from './popover-place';
 
 let popover: HTMLElement | null = null;
 
@@ -25,9 +26,6 @@ async function open(root: HTMLElement, anchor: HTMLElement, guest: GuestInfo): P
   p.className = 'sd-popover sd-guest-pop';
   p.setAttribute('role', 'dialog');
   p.setAttribute('aria-label', 'About this guest');
-  const r = anchor.getBoundingClientRect();
-  p.style.top = `${r.bottom + 6}px`;
-  p.style.right = `${Math.max(8, window.innerWidth - r.right - 8)}px`;
   const h = document.createElement('b');
   h.textContent = st.title;
   p.append(h);
@@ -57,6 +55,7 @@ async function open(root: HTMLElement, anchor: HTMLElement, guest: GuestInfo): P
   p.append(row);
   p.addEventListener('click', (e) => e.stopPropagation());
   root.appendChild(p);
+  placePopover(p, anchor);
   popover = p;
   setTimeout(() => document.addEventListener('pointerdown', outside, true));
 }

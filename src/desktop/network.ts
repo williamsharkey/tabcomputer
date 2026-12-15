@@ -16,6 +16,7 @@ import type { Kernel } from '../kernel/kernel';
 import type { FileSystem } from '../filesystem';
 import type { WindowManager } from './wm';
 import { GLYPHS } from './icons';
+import { placePopover } from './popover-place';
 import { guestInfo } from '../guest';
 
 const GLOBE = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.7 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.7-3.8-9S9.4 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
@@ -349,9 +350,6 @@ function togglePopover(wm: WindowManager, anchor: HTMLElement): void {
   const p = el('div', 'sd-popover');
   p.setAttribute('role', 'dialog');
   p.setAttribute('aria-label', 'Network and accounts');
-  const r = anchor.getBoundingClientRect();
-  p.style.top = `${r.bottom + 6}px`;
-  p.style.right = `${Math.max(8, window.innerWidth - r.right - 8)}px`;
   // The connection (re-rendered as the probe answers), then the accounts (accounts.ts)
   p.innerHTML = `<div class="sd-pop-net"></div>
     <div class="sd-pop-h sd-small sd-muted">Accounts</div><div class="sd-accounts sd-pop-accounts"></div>
@@ -372,6 +370,7 @@ function togglePopover(wm: WindowManager, anchor: HTMLElement): void {
     if (act === 'accounts') { closePopover(); void wm.openApp('settings', { pane: 'accounts' }); }
   });
   wm.root.appendChild(p);
+  placePopover(p, anchor);
   popover = p;
   setTimeout(() => document.addEventListener('pointerdown', outside, true));
   const host = p.querySelector<HTMLElement>('.sd-pop-accounts')!;
